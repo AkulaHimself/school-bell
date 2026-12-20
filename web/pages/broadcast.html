@@ -1,0 +1,110 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Голосовое вещание</h1>
+    <p class="page-desc">Микрофон этого компьютера слышат выбранные корпуса. Перед голосом можно включить гонг.</p>
+  </div>
+</div>
+
+<div class="banner warn" x-show="!secure" x-cloak>
+  <span class="ico" x-icon="'lock'"></span>
+  <div class="grow">
+    <div class="title-m">Микрофон недоступен по незащищённому соединению</div>
+    <div class="body-s">Браузер разрешает микрофон только по HTTPS (или на localhost). Откройте панель по адресу <span class="mono">https://…</span> — как его настроить, написано в руководстве по установке. Джинглы работают и так.</div>
+  </div>
+</div>
+
+<div class="banner info" x-show="$store.app.broadcast && ($store.app.broadcast.live || $store.app.broadcast.jingle)" x-cloak>
+  <span class="ico" x-icon="'campaign'"></span>
+  <div class="grow">
+    <div class="title-m" x-text="broadcastTitle"></div>
+    <div class="body-s" x-text="broadcastText"></div>
+  </div>
+  <button class="btn" x-show="hasJingle" @click="stopJingle()"><span class="ico" x-icon="'stop'"></span>Остановить</button>
+</div>
+
+<div class="dash-grid">
+  <div class="card">
+    <div class="card-title wrap">
+      <span class="ico" x-icon="'mic'"></span>
+      <span class="grow title-m">Микрофон</span>
+      <div class="row gap-1">
+        <button class="chip sm" :class="{ selected: mode === 'hold' }" @click="mode = 'hold'" title="Говорите, пока кнопка удерживается">Удержание</button>
+        <button class="chip sm" :class="{ selected: mode === 'toggle' }" @click="mode = 'toggle'" title="Нажатие включает, следующее нажатие выключает">Фиксация</button>
+      </div>
+    </div>
+
+    <div class="row items-start gap-6 wrap">
+      <div class="mic-zone grow" style="min-width: 260px;">
+        <button class="mic-btn" :class="{ live: state === 'live', armed: state === 'connecting' || state === 'chime' }" :disabled="!secure"
+                :title="stateTitle" aria-label="Микрофон"
+                @pointerdown="onButton($event)" @pointerup="onButton($event)" @pointercancel="onButton($event)"
+                @keydown.space.prevent="micDown()" @keyup.space.prevent="micUp()" @contextmenu.prevent>
+          <span class="spinner lg" x-show="state === 'connecting'" style="width: 40px; height: 40px;"></span>
+          <span class="ico" x-icon="state === 'live' ? 'graphic_eq' : 'mic'" x-show="state !== 'connecting'"></span>
+        </button>
+        <div class="title-m center-text" x-text="stateTitle"></div>
+        <div class="vu" aria-hidden="true"><div class="vu-fill" :style="'width:' + Math.round(level * 100) + '%'"></div></div>
+        <div class="body-s muted center-text" x-text="stateHint"></div>
+      </div>
+
+      <div style="width: min(100%, 320px); flex: none;">
+        <div class="row justify-between mb-2">
+          <span class="label-m muted">Корпуса (зоны)</span>
+          <button class="chip sm" :class="{ selected: all }" role="checkbox" :aria-checked="all" @click="selectAll()">
+            <span class="ico check" x-icon="'check'"></span>Выбрать все
+          </button>
+        </div>
+        <div class="list" style="gap: 2px;">
+          <template x-for="building in buildings" :key="building.id">
+            <label class="list-item cursor-pointer" style="min-height: 46px; cursor: pointer;" :class="{ selected: all || zones.includes(building.id) }">
+              <input type="checkbox" class="md:hidden" style="accent-color: var(--primary); width: 18px; height: 18px;"
+                     :checked="all || zones.includes(building.id)" @change="toggleZone(building.id)">
+              <span class="dot" :class="$store.app.isOnline(building.id) ? 'ok' : ''" x-show="$store.app.isOnline(building.id)"></span>
+              <div class="grow">
+                <div class="item-title" x-text="building.name"></div>
+                <div class="item-sub" x-text="$store.app.isOnline(building.id) ? ($store.app.nodeFor(building.id).ip || 'в сети') : 'не в сети'"></div>
+              </div>
+              <span class="pill" :class="$store.app.isOnline(building.id) ? 'pill-ok' : 'pill-muted'"
+                    x-text="$store.app.isOnline(building.id) ? 'в эфир' : 'офлайн'"></span>
+            </label>
+          </template>
+        </div>
+        <div class="body-s muted mt-2" x-show="!buildings.length" x-cloak>Нет корпусов. Добавьте их в разделе «Корпуса».</div>
+      </div>
+    </div>
+
+    <div class="form-grid mt-4" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+      <div class="field filled">
+        <select x-model.number="chime">
+          <option value="0">Без гонга — сразу микрофон</option>
+          <template x-for="sound in presets.filter(p => p.category === 'jingle')" :key="sound.id">
+            <option :value="sound.id" x-text="sound.title + ' · ' + (sound.duration / 1000).toFixed(1).replace('.', ',') + ' с'"></option>
+          </template>
+        </select>
+        <label>Гонг перед включением микрофона</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span class="ico" x-icon="'campaign'"></span>
+      <span class="grow title-m">Быстрые джинглы</span>
+      <span class="body-s muted" x-text="'в ' + targetNames"></span>
+    </div>
+    <div class="preset-grid">
+      <template x-for="preset in presets" :key="preset.id">
+        <button class="preset" :class="{ playing: isPlaying(preset) }" :disabled="preset.too_long" @click="playPreset(preset)"
+                :title="preset.too_long ? 'Слишком длинный для потока — обрежьте в аудиотеке' : 'Запустить в ' + targetNames">
+          <span class="ico" x-icon="isPlaying(preset) ? 'graphic_eq' : 'play_arrow'"></span>
+          <span class="name" x-text="preset.title"></span>
+          <span class="sub" x-text="categoryTitle(preset.category) + ' · ' + (preset.duration / 1000).toFixed(1).replace('.', ',') + ' с'"></span>
+        </button>
+      </template>
+    </div>
+    <div class="empty" x-show="!presets.length" x-cloak>
+      <span class="ico" x-icon="'library_music'"></span>
+      <div class="body-s">В аудиотеке пока нет звуков.</div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,9 @@
+-r requirements.txt
+
+# только для проверки сервера: интеграционные тесты и локальный брокер
+pytest==9.2.0
+pytest-asyncio==1.5.0
+amqtt==0.12.2
+websockets==15.0.1
+httpx==0.29.0
+ruff==0.17.6

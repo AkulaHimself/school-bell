@@ -1,0 +1,164 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Календарь учебного года</h1>
+    <p class="page-desc">Назначайте дни: учебный по шаблону, каникулы или праздничный. Без явной записи действует шаблон дня недели.</p>
+  </div>
+  <button class="btn" x-show="canSync" @click="sync()"><span class="ico" x-icon="'cloud_sync'"></span>Отправить на контроллеры</button>
+</div>
+
+<div class="cal-layout">
+  <div class="col">
+    <div class="card">
+      <div class="row justify-between items-center wrap gap-3 mb-3">
+        <div class="row gap-1">
+          <button class="icon-btn" @click="shift(-1)" title="Предыдущий месяц"><span class="ico" x-icon="'chevron_left'"></span></button>
+          <h2 class="title-l" style="min-width: 200px; text-align: center;" x-text="monthTitle"></h2>
+          <button class="icon-btn" @click="shift(1)" title="Следующий месяц"><span class="ico" x-icon="'chevron_right'"></span></button>
+        </div>
+        <div class="row gap-2">
+          <button class="btn btn-text btn-sm" @click="goToday()">Сегодня</button>
+          <input type="month" class="month-input" x-model="monthInput" @change="goMonth()" title="Перейти к месяцу" aria-label="Перейти к месяцу">
+        </div>
+      </div>
+
+      <div class="cal">
+        <div class="cal-head">
+          <template x-for="name in weekdaysShort" :key="name"><div class="cal-dow" x-text="name"></div></template>
+        </div>
+        <div class="cal-grid">
+          <template x-for="cell in cells" :key="cell.date">
+            <button type="button" class="cal-cell" :class="cellClass(cell.date)" @pointerdown="cellDown(cell.date, $event)" @pointerenter="dragTo(cell.date)">
+              <span class="cal-day" x-text="cell.day"></span>
+              <template x-if="info(cell.date).type === 'study'">
+                <span class="cal-tpl" :title="info(cell.date).template.name + (info(cell.date).note ? ' · ' + info(cell.date).note : '')">
+                  <i :style="'background:' + info(cell.date).template.color"></i>
+                  <span x-text="info(cell.date).template.name"></span>
+                </span>
+              </template>
+              <template x-if="info(cell.date).type === 'holidays'">
+                <span class="cal-tpl"><span class="ico xs" x-icon="'weekend'"></span><span>Каникулы</span></span>
+              </template>
+              <template x-if="info(cell.date).type === 'holiday'">
+                <span class="cal-tpl"><span class="ico xs" x-icon="'celebration'"></span><span>Праздничный</span></span>
+              </template>
+              <template x-if="info(cell.date).type === 'none'">
+                <span class="cal-tpl muted"><span class="ico xs" x-icon="'notifications_off'"></span><span class="md:hidden">без звонков</span></span>
+              </template>
+              <span class="cal-note" x-show="info(cell.date).note" x-text="info(cell.date).note"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <div class="row wrap gap-2 mt-3 items-center">
+        <span class="label-m muted">Обозначения:</span>
+        <template x-for="item in data.templates" :key="item.id">
+          <span class="chip sm static"><span class="color-dot" :style="'background:' + item.color" style="width: 11px; height: 11px;"></span><span x-text="item.name"></span></span>
+        </template>
+        <span class="chip sm static" style="background: var(--tertiary-container);"><span class="ico xs" x-icon="'weekend'"></span>Каникулы / праздники</span>
+      </div>
+      <div class="body-s muted mt-2">Яркая рамка вокруг дня — есть отдельная запись в календаре; остальные дни идут по шаблонам дней недели.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span class="ico" x-icon="'repeat'"></span>
+        <span class="grow title-m">Дни недели по умолчанию</span>
+        <button class="btn btn-text btn-sm" x-show="canEdit && weekdaysDirty" @click="resetWeekdaysEdit()">Отменить</button>
+        <button class="btn btn-sm" x-show="canEdit && weekdaysDirty" @click="saveWeekdays()"><span class="ico" x-icon="'save'"></span>Сохранить</button>
+      </div>
+      <div class="week-bar">
+        <template x-for="(value, index) in weekdays" :key="index">
+          <div class="field filled compact">
+            <select :disabled="!canEdit" :value="value" @change="weekdays[index] = $event.target.value">
+              <option value="">Без звонков</option>
+              <template x-for="item in data.templates" :key="item.id"><option :value="String(item.id)" x-text="item.name"></option></template>
+            </select>
+            <label x-text="weekdaysShort[index]"></label>
+          </div>
+        </template>
+      </div>
+      <div class="body-s muted mt-2">Действуют для любой даты без отдельной записи в календаре.</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <div class="card-title">
+        <span class="ico" x-icon="'event_available'"></span>
+        <span class="grow title-m">Выбранные дни</span>
+        <button class="icon-btn sm" x-show="selStart" @click="clearSelection()" title="Снять выделение"><span class="ico" x-icon="'close'"></span></button>
+      </div>
+      <div class="body-s muted" x-show="!selStart">Нажмите на день или протяните по нескольким. С зажатым Shift выделение расширяется от первого выбранного дня.</div>
+      <div x-show="selStart" x-cloak class="col gap-2">
+        <div>
+          <div class="title-m" x-text="rangeCount + ' ' + daysWord(rangeCount)"></div>
+          <div class="body-s muted" x-text="rangeText"></div>
+        </div>
+        <template x-if="canEdit">
+          <div class="col gap-2">
+            <button class="chip static" style="height: 44px; justify-content: flex-start; padding: 0 16px; border-radius: 12px; width: 100%;"
+                    :class="{ selected: action === 'study' }" @click="action = 'study'">
+              <span class="ico" x-icon="'school'"></span>Учебный день по шаблону
+            </button>
+            <div class="field filled" x-show="action === 'study'" style="margin-left: 34px;" x-cloak>
+              <select x-model="templateId">
+                <template x-for="item in data.templates" :key="item.id"><option :value="item.id" x-text="item.name"></option></template>
+              </select>
+              <label>Шаблон</label>
+            </div>
+            <button class="chip static" style="height: 44px; justify-content: flex-start; padding: 0 16px; border-radius: 12px; width: 100%;"
+                    :class="{ selected: action === 'holidays' }" @click="action = 'holidays'">
+              <span class="ico" x-icon="'weekend'"></span>Каникулы
+            </button>
+            <button class="chip static" style="height: 44px; justify-content: flex-start; padding: 0 16px; border-radius: 12px; width: 100%;"
+                    :class="{ selected: action === 'holiday' }" @click="action = 'holiday'">
+              <span class="ico" x-icon="'celebration'"></span>Праздничный / выходной день
+            </button>
+            <div class="field"><input x-model="note" placeholder=" "><label>Примечание (необязательно)</label></div>
+            <button class="btn btn-block" @click="apply()"><span class="ico" x-icon="'check'"></span>Назначить</button>
+          </div>
+        </template>
+        <div class="body-s muted" x-show="!canEdit">У вас есть право только на просмотр календаря.</div>
+        <button class="btn btn-text btn-sm" x-show="canEdit && hasExplicit" @click="clearDays()"><span class="ico" x-icon="'undo'"></span>Снять явную настройку</button>
+      </div>
+    </div>
+
+    <div class="card" x-show="single && selStart" x-cloak>
+      <div class="row justify-between items-center mb-2">
+        <div class="title-m" x-text="longDate(selStart)"></div>
+        <span class="spinner" x-show="dayLoading" style="width: 18px; height: 18px; border-width: 2px;"></span>
+      </div>
+      <template x-if="dayInfo">
+        <div class="col gap-2">
+          <div class="row wrap gap-1">
+            <template x-if="dayInfo.template_id">
+              <span class="color-dot" :style="'background:' + dayInfo.template_color"></span>
+            </template>
+            <span class="title-s" x-text="dayInfo.template_name || (data.day_types[dayInfo.day_type] || '')"></span>
+            <span class="chip sm static" x-show="dayInfo.explicit" x-text="dayInfo.note || 'запись в календаре'"></span>
+            <span class="body-s muted" x-show="!dayInfo.explicit" x-text="'по дню недели (' + weekdaysShort[(new Date(selStart + 'T00:00:00').getDay() + 6) % 7] + ')'"></span>
+          </div>
+          <div class="list" x-show="dayInfo.events.length">
+            <template x-for="event in dayInfo.events" :key="event.id">
+              <div class="row gap-2" style="padding: 5px 8px;">
+                <span class="mono bold nowrap" style="width: 52px;" x-text="event.time.slice(0, 5)"></span>
+                <span class="ico xs muted" :title="event.kind" x-icon="{ lesson_start: 'notifications_active', lesson_end: 'notifications', break: 'schedule', custom: 'campaign' }[event.kind] || 'campaign'"></span>
+                <div class="grow">
+                  <div class="body-s" x-text="eventTitle(event)"></div>
+                  <div class="body-s muted" x-show="event.building_ids.length" x-text="'Только: ' + (event.building_names || []).join(', ')"></div>
+                </div>
+                <span class="pill" x-show="dayInfo.results && dayInfo.results[event.id]"
+                      :class="{ fired: 'pill-ok', missed: 'pill-err', skipped: 'pill-warn', pending: 'pill-muted' }[(dayInfo.results || {})[event.id] ? dayInfo.results[event.id].status : '']"
+                      x-text="{ fired: 'прозвенел', missed: 'пропущен', skipped: 'отменён', pending: 'ожидает' }[(dayInfo.results || {})[event.id] ? dayInfo.results[event.id].status : '']"></span>
+              </div>
+            </template>
+          </div>
+          <div class="body-s muted" x-show="!dayInfo.events.length" x-text="dayInfo.day_type === 'study' ? 'В шаблоне нет событий.' : 'В этот день звонков нет.'"></div>
+          <a class="btn btn-text btn-sm self-start" href="#/templates" x-show="$store.app.can('templates.view')"><span class="ico" x-icon="'edit_calendar'"></span>Открыть конструктор шаблонов</a>
+        </div>
+      </template>
+      <div class="body-s muted" x-show="!dayInfo && !dayLoading" x-cloak>Не удалось загрузить план дня.</div>
+    </div>
+  </div>
+</div>

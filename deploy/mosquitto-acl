@@ -1,0 +1,20 @@
+# Права Mosquitto: сервер-панель всем, контроллеры — только свои топики.
+# Файл устанавливается в /etc/mosquitto/conf.d/acls_schoolbell (install.sh).
+
+# сервер управления (учётная запись schoolbell, создаётся install.sh)
+user schoolbell
+topic readwrite schoolbell/#
+
+# контроллеры корпусов: отдельная учётная запись node (пароль задаётся вручную:
+#   sudo mosquitto_passwd -b /etc/mosquitto/passwd_schoolbell node <пароль> && systemctl restart mosquitto)
+# Она даёт всем корпусам общий минимум прав: своим статусам/логам/ack и чтение своих команд.
+user node
+topic read schoolbell/heartbeat
+topic write schoolbell/node/#
+topic read  schoolbell/cmd/#
+
+# Строгая изоляция по корпусам (по желанию): своя учётная запись на узел, пароли вручную:
+#   sudo mosquitto_passwd -b /etc/mosquitto/passwd_schoolbell k1 <пароль> && systemctl restart mosquitto
+#   user k1
+#   topic write schoolbell/node/k1/#
+#   topic read  schoolbell/cmd/k1/#

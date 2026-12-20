@@ -1,0 +1,25 @@
+<div class="auth-wrap">
+  <form class="auth-card" @submit.prevent="submit()">
+    <div class="auth-logo"><span class="ico" x-icon="'notifications_active'"></span></div>
+    <div class="center-text">
+      <h1 class="headline">Школьный звонок</h1>
+      <div class="body-s muted" x-text="$store.app.schoolName"></div>
+    </div>
+    <div class="field">
+      <input x-model="username" placeholder=" " autocomplete="username" required autofocus>
+      <label>Логин</label>
+    </div>
+    <div class="field">
+      <input :type="show ? 'text' : 'password'" x-model="password" placeholder=" " autocomplete="current-password" required>
+      <label>Пароль</label>
+      <button type="button" class="icon-btn sm" @click="show = !show" :title="show ? 'Скрыть пароль' : 'Показать пароль'"
+              style="position: absolute; right: 6px; top: 9px;"><span class="ico" x-icon="show ? 'visibility_off' : 'visibility'"></span></button>
+    </div>
+    <div class="banner err" x-show="error" x-cloak style="margin: 0;" x-text="error"></div>
+    <button type="submit" class="btn btn-lg btn-block" :disabled="busy">
+      <span class="spinner" x-show="busy" style="width: 20px; height: 20px;"></span>
+      <span x-show="!busy">Войти</span>
+    </button>
+    <div class="body-s muted center-text" x-text="$store.app.meta.version ? 'Версия ' + $store.app.meta.version : ''"></div>
+  </form>
+</div>

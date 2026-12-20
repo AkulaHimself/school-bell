@@ -1,0 +1,106 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Корпуса</h1>
+    <p class="page-desc">Справочник корпусов и их контроллеров. Число корпусов не ограничено — добавляйте по мере необходимости.</p>
+  </div>
+  <button class="btn btn-tonal" x-show="canManage" @click="edit(null)"><span class="ico" x-icon="'add'"></span>Добавить корпус</button>
+</div>
+
+<div class="col gap-3">
+  <template x-for="building in buildings" :key="building.id">
+    <div class="card tight">
+      <div class="row wrap gap-3">
+        <span class="dot" :class="node(building) && node(building).online ? 'ok pulse' : 'err'" style="width: 12px; height: 12px;"></span>
+        <div class="grow" style="min-width: 220px;">
+          <div class="row gap-2 wrap">
+            <span class="title-m" x-text="building.name"></span>
+            <span class="pill" :class="node(building) && node(building).online ? 'pill-ok' : (node(building) && node(building).never_seen ? 'pill-muted' : 'pill-err')"
+                  x-text="node(building) && node(building).online ? 'в сети' : (node(building) && node(building).never_seen ? 'нет связи' : 'офлайн')"></span>
+            <span class="pill pill-muted" x-show="!building.enabled" x-cloak>отключён</span>
+            <span class="pill pill-warn" x-show="node(building) && node(building).offline_mode" x-cloak>автономный режим</span>
+          </div>
+          <div class="body-s muted" x-text="building.node_id + ' · ' + (building.ip || 'IP не задан — берётся из статуса контроллера') + (building.description ? ' · ' + building.description : '')"></div>
+          <div class="body-s muted" x-text="'Последний отклик: ' + agoText(building)"></div>
+        </div>
+        <div class="row gap-1 wrap" x-show="canManage">
+          <button class="icon-btn sm" @click="move(building, -1)" :disabled="$index === 0" title="Выше по списку"><span class="ico" x-icon="'arrow_upward'"></span></button>
+          <button class="icon-btn sm" @click="move(building, 1)" :disabled="$index === buildings.length - 1" title="Ниже по списку"><span class="ico" x-icon="'arrow_downward'"></span></button>
+          <button class="btn btn-outlined btn-sm" @click="edit(building)"><span class="ico" x-icon="'edit'"></span>Изменить</button>
+          <button class="btn btn-text btn-sm" @click="openToken(building)"><span class="ico" x-icon="'key'"></span>Токен</button>
+        </div>
+      </div>
+
+      <div class="row wrap gap-1 mt-2">
+        <span class="chip sm static" :class="{ 'warn-text': !building.audio_enabled }"><span class="ico" x-icon="building.audio_enabled ? 'volume_up' : 'volume_off'"></span>
+          <span x-text="building.audio_enabled ? 'Звук: ' + playing(building) : 'Звук выключен'"></span></span>
+        <span class="chip sm static" x-show="building.relay_enabled"><span class="ico" x-icon="node(building) && node(building).relay ? 'toggle_on' : 'toggle_off'"></span>
+          <span x-text="'Реле: ' + (node(building) && node(building).relay ? 'включено' : 'выключено') + ' · импульс ' + building.relay_ms + ' мс'"></span></span>
+        <span class="chip sm static" x-show="!building.relay_enabled"><span class="ico" x-icon="'toggle_off'"></span>реле не используется</span>
+        <span class="chip sm static"><span class="ico" x-icon="'volume_up'"></span><span x-text="'Громкость ' + building.volume + '%'"></span></span>
+        <span class="chip sm static" x-show="node(building) && node(building).online">
+          <span class="ico" x-icon="node(building).bundle_actual ? 'cloud_done' : 'cloud_sync'"></span>
+          <span x-text="'расписание v' + (node(building).bundle || '—') + (node(building).bundle_actual ? '' : ' · устарело')" :class="{ 'warn-text': !node(building).bundle_actual }"></span></span>
+        <span class="chip sm static" x-show="node(building) && node(building).online" x-text="'работает ' + uptime(building)"></span>
+        <span class="chip sm static" x-show="node(building) && node(building).online && node(building).temp != null">
+          <span class="ico" x-icon="'thermostat'"></span><span x-text="Math.round(node(building).temp) + ' °C'"></span></span>
+        <span class="chip sm static" x-show="node(building) && node(building).online" x-text="'прошивка ' + (node(building).fw || '—')"></span>
+      </div>
+
+      <div class="row wrap gap-1 mt-2" x-show="canManage" x-cloak>
+        <button class="btn btn-tonal btn-sm" :disabled="!(node(building) && node(building).online) || busyId === building.id" @click="action(building, 'test')">
+          <span class="ico" x-icon="'notifications_active'"></span>Пробный звонок</button>
+        <button class="btn btn-outlined btn-sm" x-show="building.relay_enabled" :disabled="!(node(building) && node(building).online) || busyId === building.id" @click="action(building, 'relay', { state: 'pulse', ms: building.relay_ms })">
+          <span class="ico" x-icon="'toggle_on'"></span>Тест реле</button>
+        <button class="btn btn-outlined btn-sm" :disabled="!(node(building) && node(building).online) || busyId === building.id" @click="action(building, 'sync')">
+          <span class="ico" x-icon="'cloud_sync'"></span>Синхронизировать</button>
+        <button class="btn btn-text btn-sm err-text" :disabled="!(node(building) && node(building).online) || busyId === building.id" @click="action(building, 'restart')">
+          <span class="ico" x-icon="'restart_alt'"></span>Перезагрузить</button>
+      </div>
+    </div>
+  </template>
+</div>
+
+<div class="card" x-show="!buildings.length">
+  <div class="empty">
+    <span class="ico" x-icon="'domain'"></span>
+    <div class="title-s">Корпуса ещё не добавлены</div>
+    <div class="body-s" x-show="canManage">Нажмите «Добавить корпус»: контроллер получит идентификатор, токен и настройки.</div>
+  </div>
+</div>
+
+<dialog x-ref="tokenDialog" class="narrow" @close="token.open = false">
+  <template x-if="token.building">
+    <div>
+      <div class="dlg-head">
+        <div class="grow">
+          <h2>Токен контроллера</h2>
+          <div class="body-s muted" x-text="token.building.name + ' · ' + token.building.node_id"></div>
+        </div>
+      </div>
+      <div class="dlg-body col gap-3">
+        <div class="code-box">
+          <code class="grow" x-text="token.show ? token.building.token : '•••••••••••••••••••••••••••••••'"></code>
+          <button class="icon-btn sm" @click="token.show = !token.show" :title="token.show ? 'Скрыть' : 'Показать'">
+            <span class="ico" x-icon="token.show ? 'visibility_off' : 'visibility'"></span></button>
+          <button class="icon-btn sm" @click="copyToken()" title="Копировать"><span class="ico" x-icon="'content_copy'"></span></button>
+        </div>
+        <div class="card tight" style="--panel: var(--container-high); background: var(--container);">
+          <div class="label-m muted mb-2">Что прописать в контроллере</div>
+          <div class="col gap-1 body-s">
+            <div>Идентификатор корпуса: <code x-text="token.building.node_id"></code></div>
+            <div>Сервер управления: <code x-text="location.origin"></code></div>
+            <div>Брокер MQTT: адрес сервера, порт и учётная запись — в «Настройки → MQTT»</div>
+          </div>
+        </div>
+        <div class="banner warn" style="margin: 0;">
+          <span class="ico" x-icon="'shield'"></span>
+          <div class="grow body-s">Токен даёт доступ только к расписанию и звукам этого корпуса. Не пересылайте его по открытым каналам.</div>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <button class="btn btn-text err-text" @click="regenerate()" :disabled="token.busy"><span class="ico" x-icon="'restart_alt'"></span>Перевыпустить</button>
+        <button class="btn" @click="token.open = false">Готово</button>
+      </div>
+    </div>
+  </template>
+</dialog>

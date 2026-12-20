@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0061a4">
+  <title>Школьный звонок</title>
+  <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script>
+    // тема применяется до отрисовки, чтобы не мигало (светлая / тёмная / как в системе)
+    try {
+      var mode = localStorage.getItem("bell-theme") || "auto";
+      var dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch (error) { document.documentElement.dataset.theme = "light"; }
+  </script>
+</head>
+<body x-data="bellApp">
+  <!-- @page login -->
+  <!-- @page setup -->
+
+  <template x-if="$store.app.user && $store.app.page !== 'login' && $store.app.page !== 'setup'">
+    <div class="shell">
+      <div class="scrim only-compact" x-show="$store.app.drawerOpen" x-cloak @click="$store.app.drawerOpen = false"></div>
+      <nav class="drawer" :class="{ open: $store.app.drawerOpen }" aria-label="Разделы">
+        <div class="brand">
+          <span class="brand-logo"><span class="ico" x-icon="'notifications_active'"></span></span>
+          <div class="brand-text" style="min-width: 0;">
+            <div class="brand-name">Школьный звонок</div>
+            <div class="brand-sub truncate" style="max-width: 190px;" x-text="$store.app.schoolName"></div>
+          </div>
+        </div>
+        <div class="nav">
+          <template x-for="item in $store.app.nav" :key="item.id">
+            <a class="nav-item" :class="{ active: $store.app.page === item.id }" :href="'#/' + item.id">
+              <span class="ico" x-icon="item.icon"></span>
+              <span x-text="item.title"></span>
+              <span class="nav-badge" x-show="item.id === 'dashboard' && offlineCount > 0" x-text="offlineCount" x-cloak title="Корпусов без связи"></span>
+            </a>
+          </template>
+        </div>
+        <div class="drawer-foot">
+          <div class="status-line with-label" :title="$store.app.online ? 'Поток событий открыт' : 'Соединение с сервером восстановится автоматически'">
+            <span class="dot" :class="$store.app.online ? 'ok' : 'warn'"></span>
+            <span class="truncate" x-text="$store.app.online ? 'Связь с сервером' : 'Нет соединения'"></span>
+          </div>
+        </div>
+      </nav>
+
+      <div class="main">
+        <header class="appbar">
+          <button class="icon-btn only-compact" @click="$store.app.drawerOpen = true" aria-label="Меню"><span class="ico" x-icon="'menu'"></span></button>
+          <div class="appbar-title title-l truncate" x-text="$store.app.title"></div>
+          <template x-if="emergencyActive">
+            <a class="pill only-rail" :class="$store.app.emergency.alarm_active ? 'pill-danger-solid' : 'pill-warn'" href="#/dashboard" style="text-decoration: none;"
+               x-text="$store.app.emergency.alarm_active ? 'Тревога' : 'Тишина'"></a>
+          </template>
+          <button class="icon-btn" @click="setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'auto' : 'light')"
+                  :title="'Тема: ' + ({ light: 'светлая', dark: 'тёмная', auto: 'как в системе' })[theme] + ' — нажмите, чтобы сменить'">
+            <span class="ico" x-icon="themeIcon()"></span>
+          </button>
+          <button class="icon-btn" id="account-button" @click="toggleMenu($event)" title="Профиль и выход" aria-haspopup="menu">
+            <span class="avatar" x-text="initials($store.app.user.full_name || $store.app.user.username)"></span>
+          </button>
+        </header>
+
+        <!-- @page dashboard -->
+        <!-- @page broadcast -->
+        <!-- @page templates -->
+        <!-- @page calendar -->
+        <!-- @page sounds -->
+        <!-- @page buildings -->
+        <!-- @page logs -->
+        <!-- @page access -->
+        <!-- @page settings -->
+
+        <template x-if="$store.app.page === 'noperm'">
+          <main class="page">
+            <div class="card">
+              <div class="empty">
+                <span class="ico" x-icon="'lock'"></span>
+                <div class="title-l">Нет доступа к разделам</div>
+                <div class="body-s">У вашей роли нет прав ни на один раздел панели. Попросите администратора назначить права в разделе «Доступ».</div>
+                <button class="btn btn-tonal mt-2" @click="logout()"><span class="ico" x-icon="'logout'"></span>Выйти</button>
+              </div>
+            </div>
+          </main>
+        </template>
+
+        <div class="row justify-center gap-2 muted body-s" style="padding: 12px 16px 18px;" x-text="'Школьный звонок · версия ' + ($store.app.meta.version || '')"></div>
+      </div>
+
+      <!-- меню профиля -->
+      <div class="menu" x-show="menuOpen" x-cloak :style="menuStyle" role="menu" @click.outside="if (!($event.target.closest && $event.target.closest('#account-button'))) menuOpen = false">
+        <div class="menu-head">
+          <div class="title-s truncate" x-text="$store.app.user.full_name || $store.app.user.username"></div>
+          <div class="body-s muted truncate" x-text="$store.app.user.role.name + ' · ' + $store.app.user.username"></div>
+        </div>
+        <button class="list-item list-btn" role="menuitem" @click="openProfile()"><span class="ico" x-icon="'password'"></span>Сменить пароль</button>
+        <hr class="divider" style="margin: 6px 0;">
+        <button class="list-item list-btn" role="menuitem" @click="setTheme('light')"><span class="ico" x-icon="'light_mode'"></span>Светлая тема<span class="ico xs ml-auto" x-icon="'check'" x-show="theme === 'light'"></span></button>
+        <button class="list-item list-btn" role="menuitem" @click="setTheme('dark')"><span class="ico" x-icon="'dark_mode'"></span>Тёмная тема<span class="ico xs ml-auto" x-icon="'check'" x-show="theme === 'dark'"></span></button>
+        <button class="list-item list-btn" role="menuitem" @click="setTheme('auto')"><span class="ico" x-icon="'contrast'"></span>Как в системе<span class="ico xs ml-auto" x-icon="'check'" x-show="theme === 'auto'"></span></button>
+        <hr class="divider" style="margin: 6px 0;">
+        <button class="list-item list-btn err-text" role="menuitem" @click="logout()"><span class="ico" x-icon="'logout'"></span>Выйти</button>
+      </div>
+    </div>
+  </template>
+
+  <!-- диалог подтверждения -->
+  <dialog x-ref="confirmDialog" class="narrow" @cancel.prevent="confirmCancel()" @close="confirmClosed()">
+    <template x-if="$store.ui.confirmState">
+      <div>
+        <div class="dlg-head"><div class="grow"><h2 x-text="$store.ui.confirmState.title"></h2></div></div>
+        <div class="dlg-body"><div class="body-l" x-text="$store.ui.confirmState.message"></div></div>
+        <div class="dlg-actions">
+          <button class="btn btn-text" @click="confirmCancel()" x-text="$store.ui.confirmState.cancel">Отмена</button>
+
+          <button class="btn" :class="{ 'btn-danger': $store.ui.confirmState.danger }" @click="confirmOk()" x-text="$store.ui.confirmState.ok">ОК</button>
+        </div>
+      </div>
+    </template>
+  </dialog>
+
+  <!-- добавить / изменить корпус -->
+  <dialog x-ref="buildingDialog" @close="building.open = false">
+    <form @submit.prevent="saveBuilding()">
+      <div class="dlg-head">
+        <div class="grow">
+          <h2 x-text="building.id ? 'Изменение корпуса' : 'Новый корпус'"></h2>
+          <div class="body-s muted">Идентификатор и токен контроллер получает при первом подключении</div>
+        </div>
+      </div>
+      <div class="dlg-body col gap-3">
+        <div class="form-grid">
+          <div class="field"><input x-model="building.form.name" placeholder=" " required><label>Название корпуса</label></div>
+          <div class="field">
+            <input x-model="building.form.node_id" placeholder=" " autocomplete="off">
+            <label>Идентификатор контроллера</label>
+            <span class="hint">Латиницей и цифрами, например k1 или north. Пусто — присвоится автоматически</span>
+          </div>
+          <div class="field">
+            <input x-model="building.form.ip" placeholder=" " autocomplete="off">
+            <label>IP-адрес контроллера</label>
+            <span class="hint">Необязательно: если пусто, берётся из сообщений самого контроллера</span>
+          </div>
+          <div class="field"><input type="number" min="0" max="100" x-model.number="building.form.volume"><label>Громкость, %</label></div>
+          <div class="field" style="grid-column: 1 / -1;"><input x-model="building.form.description" placeholder=" "><label>Примечание (необязательно)</label></div>
+        </div>
+        <div class="col gap-0">
+          <label class="switch-row"><div><div class="title-s">Корпус включён</div><div class="body-s muted">Выключенный корпус не получает звонков и вещания</div></div>
+            <span class="switch"><input type="checkbox" x-model="building.form.enabled"><i></i></span></label>
+          <label class="switch-row"><div><div class="title-s">Звук</div><div class="body-s muted">Разрешить звонки и голосовое вещание</div></div>
+            <span class="switch"><input type="checkbox" x-model="building.form.audio_enabled"><i></i></span></label>
+          <label class="switch-row"><div><div class="title-s">Реле</div><div class="body-s muted">Замыкать при звонке — например, для внешнего усилителя</div></div>
+            <span class="switch"><input type="checkbox" x-model="building.form.relay_enabled"><i></i></span></label>
+          <div class="field" x-show="building.form.relay_enabled" style="max-width: 260px; margin-left: auto;" x-cloak>
+            <input type="number" min="100" max="30000" step="100" x-model.number="building.form.relay_ms"><label>Длительность импульса, мс</label>
+          </div>
+        </div>
+        <div class="banner err" x-show="building.error" x-cloak style="margin: 0;" x-text="building.error"></div>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-text" @click="building.open = false" :disabled="building.busy">Отмена</button>
+        <button type="submit" class="btn" :disabled="building.busy"><span class="ico" x-icon="'check'"></span>Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- смена пароля -->
+  <dialog x-ref="profileDialog" class="narrow" @close="profile.open = false">
+    <form @submit.prevent="savePassword()">
+      <div class="dlg-head">
+        <div class="grow">
+          <h2>Смена пароля</h2>
+          <div class="body-s muted" x-text="$store.app.user.username"></div>
+        </div>
+      </div>
+      <div class="dlg-body col gap-3">
+        <div class="field"><input type="password" x-model="profile.current_password" placeholder=" " autocomplete="current-password" required><label>Текущий пароль</label></div>
+        <div class="field"><input type="password" x-model="profile.new_password" placeholder=" " autocomplete="new-password" required><label>Новый пароль</label></div>
+        <div class="field"><input type="password" x-model="profile.again" placeholder=" " autocomplete="new-password" required><label>Новый пароль ещё раз</label></div>
+        <div class="banner err" x-show="profile.error" x-cloak style="margin: 0;" x-text="profile.error"></div>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-text" @click="profile.open = false" :disabled="profile.busy">Отмена</button>
+        <button type="submit" class="btn" :disabled="profile.busy"><span class="ico" x-icon="'check'"></span>Изменить пароль</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- уведомления -->
+  <div class="toast-zone" aria-live="polite">
+    <template x-for="item in $store.ui.toasts" :key="item.id">
+      <div class="snackbar" :class="item.type">
+        <span class="ico" x-icon="{ ok: 'check_circle', error: 'error', warning: 'warning' }[item.type] || 'info'"></span>
+        <span class="grow" x-text="item.message"></span>
+        <button class="btn btn-sm" x-show="item.action" @click="toastAction(item)" x-text="item.action ? item.action.label : ''"></button>
+        <button class="icon-btn" @click="dismiss(item.id)" aria-label="Закрыть"><span class="ico" x-icon="'close'"></span></button>
+      </div>
+    </template>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

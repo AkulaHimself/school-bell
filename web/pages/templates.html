@@ -1,0 +1,204 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Шаблоны расписаний</h1>
+    <p class="page-desc">Шаблон — набор звонков на один день. Шаблоны назначаются датам в календаре и дням недели по умолчанию.</p>
+  </div>
+  <button class="btn btn-tonal" x-show="canEdit" @click="create()"><span class="ico" x-icon="'add'"></span>Новый шаблон</button>
+</div>
+
+<div class="tpl-layout">
+  <div class="card tight" style="padding: 10px;">
+    <div class="list">
+      <template x-for="item in list" :key="item.id">
+        <button class="list-item list-btn" :class="{ selected: item.id === selectedId && draft }" @click="select(item)">
+          <span class="color-dot" :style="'background:' + item.color"></span>
+          <div class="grow">
+            <div class="item-title truncate" x-text="item.name"></div>
+            <div class="item-sub truncate" x-text="usageText(item) || 'не используется'"></div>
+          </div>
+          <span class="ico xs muted" x-icon="'chevron_right'"></span>
+        </button>
+      </template>
+      <button class="list-item list-btn selected" x-show="selectedId === null && draft.loaded" x-cloak>
+        <span class="color-dot" :style="'background:' + (draft ? draft.color : '#999')"></span>
+        <div class="grow">
+          <div class="item-title truncate" x-text="draft ? draft.name : 'Новый шаблон'"></div>
+          <div class="item-sub">ещё не сохранён</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card" x-show="draft.loaded" x-cloak>
+      <div class="row wrap items-start gap-3">
+        <div class="grow" style="min-width: 200px;">
+          <div class="field"><input x-model="draft.name" placeholder=" " :disabled="!canEdit"><label>Название шаблона</label></div>
+        </div>
+        <div class="grow" style="min-width: 200px;">
+          <div class="field"><input x-model="draft.description" placeholder=" " :disabled="!canEdit"><label>Описание (необязательно)</label></div>
+        </div>
+        <div class="row gap-1" style="height: var(--field-h);" x-show="canEdit">
+          <template x-for="color in colors" :key="color">
+            <button class="color-pick" :class="{ selected: draft.color === color }" :style="'background:' + color" :title="color" @click="draft.color = color"></button>
+          </template>
+        </div>
+      </div>
+
+      <div class="row justify-between items-center mt-4 mb-2 wrap gap-2">
+        <div class="title-m">События <span class="muted body-s" x-text="'· ' + draft.events.length + ' шт.'"></span></div>
+        <div class="row gap-1 wrap" x-show="canEdit">
+          <button class="btn btn-outlined btn-sm" @click="gen.open = true"><span class="ico" x-icon="'bolt'"></span>Генератор звонков</button>
+          <button class="btn btn-text btn-sm" @click="sortRows()"><span class="ico" x-icon="'swap_vert'"></span>По времени</button>
+          <button class="btn btn-tonal btn-sm" @click="addRow()"><span class="ico" x-icon="'add'"></span>Добавить</button>
+        </div>
+      </div>
+
+      <div class="table-wrap" x-show="draft.events.length" x-cloak>
+        <table class="table table-dense events-table">
+          <thead>
+            <tr>
+              <th style="width: 118px; min-width: 118px;">Время</th>
+              <th style="width: 132px; min-width: 132px;">Тип</th>
+              <th class="md:hidden" style="min-width: 150px;">Подпись</th>
+              <th style="width: 150px; min-width: 150px;">Звук</th>
+              <th title="Коротко замкнуть реле в корпусах, где оно есть" style="width: 60px; min-width: 60px;">Реле</th>
+              <th style="width: 118px; min-width: 118px;">Корпуса</th>
+              <th class="row-actions" style="width: 96px;" x-show="canEdit"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="(row, index) in draft.events" :key="row._key">
+              <tr :class="{ duplicate: flags[index] }" :title="flags[index] === 'bad' ? 'Неверное время' : flags[index] === 'dup' ? 'Время повторяется' : ''">
+                <td><input type="time" step="1" x-model="row.time" :disabled="!canEdit" :class="{ 'err-text': flags[index] }"></td>
+                <td>
+                  <select x-model="row.kind" :disabled="!canEdit">
+                    <template x-for="kind in kinds" :key="kind[0]"><option :value="kind[0]" x-text="kind[1]"></option></template>
+                  </select>
+                </td>
+                <td class="md:hidden"><input type="text" x-model="row.label" :placeholder="kindLabel(row.kind)" :disabled="!canEdit"></td>
+                <td>
+                  <select x-model="row.sound" :disabled="!canEdit">
+                    <option value="">Без звука (только реле)</option>
+                    <option value="builtin">Встроенный звонок</option>
+                    <template x-for="sound in $store.app.sounds.filter(s => s.category !== 'alarm')" :key="sound.id">
+                      <option :value="String(sound.id)" x-text="sound.title"></option>
+                    </template>
+                  </select>
+                </td>
+                <td><label class="switch"><input type="checkbox" x-model="row.relay" :disabled="!canEdit"><i></i></label></td>
+                <td>
+                  <button class="chip sm static" :class="{ selected: !row.building_ids.length }" @click="canEdit && openPicker(index)" :disabled="!canEdit"
+                          :title="row.building_ids.length ? '' : 'Событие действует во всех корпусах'" x-text="buildingsLabel(row)"></button>
+                </td>
+                <td x-show="canEdit" class="row-actions">
+                  <div class="row gap-0" style="gap: 0;">
+                    <button class="icon-btn sm" @click="moveRow(index, -1)" :disabled="index === 0" title="Выше"><span class="ico" x-icon="'keyboard_arrow_up'"></span></button>
+                    <button class="icon-btn sm" @click="moveRow(index, 1)" :disabled="index === draft.events.length - 1" title="Ниже"><span class="ico" x-icon="'keyboard_arrow_down'"></span></button>
+                    <button class="icon-btn sm danger" @click="removeRow(index)" title="Удалить событие"><span class="ico" x-icon="'close'"></span></button>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="empty" x-show="!draft.events.length">
+        <span class="ico" x-icon="'edit_calendar'"></span>
+        <div class="title-s">В шаблоне пока нет событий</div>
+        <div class="body-s" x-show="canEdit">Добавьте события по одному или соберите сетку уроков генератором.</div>
+      </div>
+
+      <div class="banner err mt-3" x-show="error" x-cloak style="margin-bottom: 0;" x-text="error"></div>
+      <div class="banner warn mt-3" x-show="!canEdit" x-cloak style="margin-bottom: 0;">
+        <span class="ico" x-icon="'lock'"></span>
+        <div class="grow body-s">У вас есть право только на просмотр шаблонов.</div>
+      </div>
+
+      <div class="row justify-between items-center mt-4 wrap gap-2">
+        <div class="row gap-1 wrap">
+          <button class="btn btn-text btn-sm" x-show="canEdit && template" @click="duplicate()"><span class="ico" x-icon="'content_copy'"></span>Дублировать</button>
+          <button class="btn btn-text btn-sm err-text" x-show="canEdit && template" @click="remove()"><span class="ico" x-icon="'delete'"></span>Удалить</button>
+          <span class="body-s muted" x-show="dirty" x-cloak>есть несохранённые изменения</span>
+        </div>
+        <div class="row gap-1">
+          <button class="btn btn-text" x-show="dirty" @click="revert()">Отменить изменения</button>
+          <button class="btn" x-show="canEdit" @click="save()" :disabled="saving">
+            <span class="spinner" x-show="saving" style="width: 16px; height: 16px; border-width: 2px;"></span>
+            <span class="ico" x-icon="'save'" x-show="!saving"></span>Сохранить
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" x-show="!draft.loaded">
+      <div class="empty">
+        <span class="ico" x-icon="'edit_calendar'"></span>
+        <div class="title-s">Выберите шаблон в списке</div>
+        <div class="body-s" x-show="canEdit">или создайте новый кнопкой «Новый шаблон».</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Корпуса события -->
+<dialog x-ref="pickerDialog" class="narrow" @close="picker.open = false">
+  <template x-if="pickerRow">
+    <div>
+      <div class="dlg-head">
+        <div class="grow">
+          <h2>Корпуса события</h2>
+          <div class="body-s muted" x-text="pickerRow.time.slice(0, 5) + ' · ' + rowTitle(pickerRow)"></div>
+        </div>
+      </div>
+      <div class="dlg-body">
+        <button class="chip static" style="height: 44px; justify-content: flex-start; padding: 0 18px; border-radius: 12px; width: 100%;"
+                :class="{ selected: !pickerRow.building_ids.length }" @click="pickerRow.building_ids = []">
+          <span class="ico" x-icon="'domain'"></span>Все корпуса
+        </button>
+        <div class="list mt-2">
+          <template x-for="building in $store.app.buildings" :key="building.id">
+            <label class="list-item" style="cursor: pointer;">
+              <input type="checkbox" class="check-input" style="accent-color: var(--primary); width: 19px; height: 19px;"
+                     :checked="pickerRow.building_ids.includes(building.id)" @change="togglePickerBuilding(building.id)">
+              <div class="grow">
+                <div class="item-title" x-text="building.name"></div>
+                <div class="item-sub" x-text="building.ip || 'адрес не задан'"></div>
+              </div>
+            </label>
+          </template>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <button class="btn" @click="picker.open = false">Готово</button>
+      </div>
+    </div>
+  </template>
+</dialog>
+
+<!-- Генератор звонков -->
+<dialog x-ref="genDialog" @close="gen.open = false">
+  <form @submit.prevent="generate()">
+    <div class="dlg-head">
+      <div class="grow">
+        <h2>Генератор звонков</h2>
+        <div class="body-s muted">Сетка «начало урока / конец урока» для каждого урока</div>
+      </div>
+    </div>
+    <div class="dlg-body col gap-3">
+      <div class="form-grid">
+        <div class="field"><input type="time" x-model="gen.first" required><label>Начало первого урока</label></div>
+        <div class="field"><input type="number" min="1" max="15" x-model.number="gen.count" required><label>Уроков в день</label></div>
+        <div class="field"><input type="number" min="5" max="120" x-model.number="gen.lesson" required><label>Длительность урока, мин</label></div>
+        <div class="field"><input x-model="gen.breaks" placeholder=" "><label>Перемены между уроками, мин</label><span class="hint">Через запятую; если меньше, чем уроков, остальные — по 10 минут</span></div>
+      </div>
+      <label class="check"><input type="checkbox" x-model="gen.replace"><span>Заменить существующие события шаблона</span></label>
+      <div class="body-s muted">Начало урока — звук «Стандартный звонок», конец — «Короткий звонок»; их можно заменить вручную после генерации.</div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-text" @click="gen.open = false">Отмена</button>
+      <button type="submit" class="btn"><span class="ico" x-icon="'bolt'"></span>Сгенерировать</button>
+    </div>
+  </form>
+</dialog>

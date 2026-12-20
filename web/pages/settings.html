@@ -1,0 +1,198 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Настройки</h1>
+    <p class="page-desc">Параметры сервера, связи с контроллерами и звука. Сохраняется каждая группа отдельно.</p>
+  </div>
+  <div class="row gap-2" x-show="tab !== 'diag' && data" x-cloak>
+    <button class="btn btn-text" x-show="isDirty(tab)" @click="reset(tab)">Отменить</button>
+    <button class="btn" x-show="isDirty(tab)" @click="save(tab)">
+      <span class="ico" x-icon="'save'"></span>Сохранить
+    </button>
+  </div>
+</div>
+
+<div class="tabs mb-4">
+  <template x-for="item in tabs" :key="item.id">
+    <button class="tab" :class="{ active: tab === item.id }" @click="tab = item.id">
+      <span class="ico" x-icon="item.icon"></span><span x-text="item.title"></span>
+      <span class="dot warn" x-show="item.id !== 'diag' && isDirty(item.id)" x-cloak style="width: 8px; height: 8px;"></span>
+    </button>
+  </template>
+</div>
+
+<template x-if="data">
+<div class="col gap-4">
+  <!-- Система -->
+  <div class="card" x-show="tab === 'system'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'school'"></span><span class="grow title-m">Школа и общие параметры</span></div>
+    <div class="form-grid">
+      <div class="field"><input x-model="data.system.school_name" placeholder=" "><label>Название школы</label></div>
+      <div class="field">
+        <input x-model="data.system.timezone" list="tz-list" placeholder=" ">
+        <datalist id="tz-list"><template x-for="zone in timezones" :key="zone"><option :value="zone"></option></template></datalist>
+        <label>Часовой пояс</label>
+        <span class="hint">По нему работает расписание; формат — имя базы IANA, например Europe/Moscow</span>
+      </div>
+      <div class="field"><input type="number" min="1" max="168" x-model.number="data.system.session_hours"><label>Сессия входа, часов</label></div>
+      <div class="field"><input type="number" min="7" max="3650" x-model.number="data.system.log_retention_days"><label>Хранить журнал, дней</label></div>
+      <div class="field">
+        <input x-model="data.system.server_ip" placeholder=" ">
+        <label>Адрес сервера в школьной сети</label>
+        <span class="hint" x-text="'Пусто — определяется автоматически: ' + (data.system.server_ip_detected || 'не найден') + '. Этот адрес контроллеры получают как NTP-сервер.'"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Расписание -->
+  <div class="card" x-show="tab === 'schedule'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'edit_calendar'"></span><span class="grow title-m">Расписание</span></div>
+    <div class="form-grid">
+      <div class="field filled">
+        <select x-model="alarmSound">
+          <option value="">Встроенный сигнал тревоги прошивки</option>
+          <template x-for="sound in $store.app.sounds" :key="sound.id"><option :value="String(sound.id)" x-text="sound.title"></option></template>
+        </select>
+        <label>Звук тревоги</label>
+      </div>
+    </div>
+    <div class="body-s muted mt-2">Шаблоны дней недели по умолчанию настраиваются в <a href="#/calendar">календаре</a>.</div>
+  </div>
+
+  <!-- MQTT -->
+  <div class="card" x-show="tab === 'mqtt'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'router'"></span><span class="grow title-m">Брокер MQTT</span>
+      <span class="row gap-1 body-s" x-show="status"><span class="dot" :class="status && status.mqtt.connected ? 'ok' : 'err'"></span>
+        <span x-text="status ? (status.mqtt.connected ? 'подключён' : (status.mqtt.error || 'нет связи')) : ''"></span></span></div>
+    <div class="form-grid">
+      <div class="field"><input x-model="data.mqtt.host" placeholder=" "><label>Адрес брокера</label></div>
+      <div class="field"><input type="number" min="1" max="65535" x-model.number="data.mqtt.port"><label>Порт</label></div>
+      <div class="field"><input x-model="data.mqtt.user" placeholder=" " autocomplete="off"><label>Логин (если брокер требует)</label></div>
+      <div class="field"><input x-model="data.mqtt.base_topic" placeholder=" "><label>Базовый топик</label></div>
+      <template x-if="data">
+        <div class="field">
+          <input type="password" x-model="data.mqtt.password" placeholder=" " autocomplete="new-password">
+          <label>Пароль</label>
+          <span class="hint" x-text="secretState('mqtt', 'password') === 'set' ? 'Пароль задан. Введите новый, чтобы заменить.' : secretState('mqtt', 'password') === 'clear' ? 'Пароль будет удалён при сохранении.' : secretState('mqtt', 'password') === 'new' ? 'Новый пароль будет применён при сохранении.' : 'Пароль не задан'"></span>
+        </div>
+      </template>
+    </div>
+    <div class="row gap-2 mt-2 items-center wrap">
+      <button class="btn btn-text btn-sm" x-show="data.mqtt.password_set && secretState('mqtt', 'password') !== 'clear'" @click="clearSecret('mqtt', 'password')">
+        <span class="ico" x-icon="'close'"></span>Удалить пароль</button>
+      <button class="btn btn-text btn-sm" x-show="secretState('mqtt', 'password') === 'clear'" @click="data.mqtt.password = ''"><span class="ico" x-icon="'undo'"></span>Не удалять</button>
+    </div>
+    <div class="body-s muted mt-2">После сохранения сервер переподключится к брокеру. Эти же адрес и учётная запись прописываются в контроллерах.</div>
+  </div>
+
+  <!-- Поток звука -->
+  <div class="card" x-show="tab === 'stream'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'graphic_eq'"></span><span class="grow title-m">Поток голосового вещания (RTP/UDP)</span></div>
+    <div class="row gap-1 mb-3">
+      <button class="chip" :class="{ selected: data.stream.mode === 'unicast' }" @click="data.stream.mode = 'unicast'">Одинаково каждому корпусу (unicast)</button>
+      <button class="chip" :class="{ selected: data.stream.mode === 'multicast' }" @click="data.stream.mode = 'multicast'">Групповая рассылка (multicast)</button>
+    </div>
+    <div class="form-grid">
+      <div class="field" x-show="data.stream.mode === 'multicast'"><input x-model="data.stream.group" placeholder=" "><label>Групповой адрес</label><span class="hint">Например 239.255.42.5 — из диапазона 239.0.0.0/8</span></div>
+      <div class="field"><input type="number" min="1024" max="65535" x-model.number="data.stream.port"><label>UDP-порт на контроллерах</label></div>
+      <div class="field" x-show="data.stream.mode === 'multicast'"><input type="number" min="1" max="255" x-model.number="data.stream.ttl"><label>TTL</label></div>
+    </div>
+    <div class="body-s muted mt-2">Сервер шлёт звук на этот порт каждого корпуса. Если между сервером и корпусами есть файрвол, разрешите в нём UDP на этот порт.</div>
+  </div>
+
+  <!-- Медиа -->
+  <div class="card" x-show="tab === 'media'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'audio_file'"></span><span class="grow title-m">Звук в аудиотеке</span></div>
+    <div class="form-grid">
+      <div class="field filled">
+        <select x-model.number="data.media.sample_rate">
+          <template x-for="rate in data._options.sample_rates" :key="rate"><option :value="rate" x-text="rate + ' Гц'"></option></template>
+        </select>
+        <label>Частота дискретизации</label>
+      </div>
+      <div class="field filled">
+        <select x-model.number="data.media.bitrate">
+          <template x-for="bitrate in data._options.bitrates" :key="bitrate"><option :value="bitrate" x-text="bitrate + ' кбит/с'"></option></template>
+        </select>
+        <label>Битрейт MP3</label>
+      </div>
+      <div class="field"><input type="number" min="0.5" max="64" step="0.5" x-model.number="data.media.cache_max_mb"><label>Лимит файла для кэша, МБ</label><span class="hint">Большие файлы на контроллеры не копируются</span></div>
+      <div class="field"><input type="number" min="1" max="500" x-model.number="data.media.max_upload_mb"><label>Максимальный размер загрузки, МБ</label></div>
+    </div>
+    <div class="banner warn mt-2" x-show="isDirty('media')" x-cloak style="margin-bottom: 0;">
+      <span class="ico" x-icon="'restart_alt'"></span>
+      <div class="grow body-s">После сохранения аудиотека будет перекодирована в новый формат — это занимает время, звук в эфире в этот момент не идёт.</div>
+    </div>
+    <div class="banner info mt-2" x-show="rebuildText" x-cloak style="margin-bottom: 0;" x-text="rebuildText"></div>
+  </div>
+
+  <!-- Контроллеры -->
+  <div class="card" x-show="tab === 'controller'" x-cloak>
+    <div class="card-title"><span class="ico" x-icon="'memory'"></span><span class="grow title-m">Контроллеры корпусов</span></div>
+    <div class="form-grid">
+      <div class="field">
+        <input x-model="data.controller.ntp_server" placeholder=" ">
+        <label>Сервер времени NTP</label>
+        <span class="hint" x-text="'Пусто — контроллеры синхронизируют часы с этим сервером (' + (data.controller.ntp_effective || 'адрес не определён') + ')'"></span>
+      </div>
+      <div class="field"><input type="number" min="5" max="300" x-model.number="data.controller.status_interval"><label>Период статуса, с</label><span class="hint">Офлайн определяется через три пропущенных периода</span></div>
+      <div class="field"><input type="number" min="100" max="1000" step="50" x-model.number="data.controller.pre_roll_ms"><label>Упреждение команды звонка, мс</label><span class="hint">Команда уходит заранее, старт — точно по времени</span></div>
+      <template x-if="data">
+        <div class="field">
+          <input type="password" x-model="data.controller.ota_password" placeholder=" " autocomplete="new-password">
+          <label>Пароль обновления прошивки</label>
+          <span class="hint" x-text="secretState('controller', 'ota_password') === 'set' ? 'Пароль задан. Введите новый, чтобы заменить.' : secretState('controller', 'ota_password') === 'clear' ? 'Пароль будет удалён при сохранении.' : secretState('controller', 'ota_password') === 'new' ? 'Новый пароль будет применён при сохранении.' : 'Пароль не задан — обновление по сети разрешено без пароля'"></span>
+        </div>
+      </template>
+    </div>
+    <div class="row gap-2 mt-2 items-center wrap">
+      <button class="btn btn-text btn-sm" x-show="data.controller.ota_password_set && secretState('controller', 'ota_password') !== 'clear'" @click="clearSecret('controller', 'ota_password')">
+        <span class="ico" x-icon="'close'"></span>Удалить пароль</button>
+      <button class="btn btn-text btn-sm" x-show="secretState('controller', 'ota_password') === 'clear'" @click="data.controller.ota_password = ''"><span class="ico" x-icon="'undo'"></span>Не удалять</button>
+    </div>
+    <div class="body-s muted mt-2">Новые параметры рассылаются всем корпусам сразу после сохранения.</div>
+  </div>
+
+  <!-- Диагностика -->
+  <div x-show="tab === 'diag'" x-cloak class="col gap-4">
+    <div class="banner err" x-show="statusError" x-cloak x-text="statusError"></div>
+    <div class="stat-row">
+      <div class="card stat"><span class="label-m muted">Версия панели</span><span class="value num" style="font-size: 24px;" x-text="status ? status.version : '—'"></span></div>
+      <div class="card stat"><span class="label-m muted">Работает</span><span class="value num" style="font-size: 24px;" x-text="status ? uptime(status.uptime_s) : '—'"></span><span class="body-s muted" x-text="status ? 'с ' + (status.started_at || '').replace('T', ' ').slice(0, 16) : ''"></span></div>
+      <div class="card stat"><span class="label-m muted">MQTT</span>
+        <div class="row gap-1"><span class="dot" :class="status && status.mqtt.connected ? 'ok' : 'err'"></span><span class="value" style="font-size: 20px; line-height: 30px;" x-text="status ? (status.mqtt.enabled ? (status.mqtt.connected ? 'подключён' : 'нет связи') : 'отключён') : '—'"></span></div>
+        <span class="body-s muted" x-text="status ? status.mqtt.host + ':' + status.mqtt.port + ' · переподключений ' + status.mqtt.reconnects : ''"></span></div>
+      <div class="card stat"><span class="label-m muted">ffmpeg</span>
+        <div class="row gap-1"><span class="dot" :class="status && status.ffmpeg.ok ? 'ok' : 'err'"></span><span class="value" style="font-size: 20px; line-height: 30px;" x-text="status ? (status.ffmpeg.ok ? 'работает' : 'не найден') : '—'"></span></div>
+        <span class="body-s warn-text" x-text="status && status.ffmpeg.error || ''"></span></div>
+      <div class="card stat"><span class="label-m muted">База данных</span><span class="value num" style="font-size: 24px;" x-text="status ? status.db.size_text : '—'"></span><span class="body-s muted" x-text="status ? status.db.kind + (status.db.path ? ' · ' + status.db.path : '') : ''"></span></div>
+      <div class="card stat"><span class="label-m muted">Свободно на диске</span><span class="value num" style="font-size: 24px;" x-text="status ? status.disk.free_text : '—'"></span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="ico" x-icon="'inventory_2'"></span><span class="grow title-m">Что хранится</span></div>
+      <div class="table-wrap">
+        <table class="table table-dense">
+          <tbody>
+            <tr><td>Корпусов / шаблонов / звуков / пользователей</td><td class="num" x-text="status ? [status.counts.buildings, status.counts.templates, status.counts.sounds, status.counts.users].join(' / ') : '—'"></td></tr>
+            <tr><td>Записей в журнале</td><td class="num" x-text="status ? status.counts.logs : '—'"></td></tr>
+            <tr><td>Версия расписания на сервере</td><td class="num" x-text="status ? 'v' + status.bundle_version : '—'"></td></tr>
+            <tr><td>Оригиналы / мастер-копии / кэш звуков</td><td class="num" x-text="status ? [status.media.original.text, status.media.master.text, status.media.cache.text].join(' / ') : '—'"></td></tr>
+            <tr><td>Подключённых вкладок панели</td><td class="num" x-text="status ? status.sse_clients : '—'"></td></tr>
+            <tr><td>Python / платформа</td><td class="muted" x-text="status ? status.python + ' · ' + status.platform : '—'"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="ico" x-icon="'build'"></span><span class="grow title-m">Обслуживание</span></div>
+      <div class="row wrap gap-2">
+        <button class="btn btn-tonal" @click="backup()"><span class="ico" x-icon="'download'"></span>Скачать резервную копию базы</button>
+        <button class="btn btn-outlined" @click="sync()"><span class="ico" x-icon="'cloud_sync'"></span>Отправить расписание на контроллеры</button>
+        <button class="btn btn-text" @click="loadStatus()"><span class="ico" x-icon="'refresh'"></span>Обновить</button>
+      </div>
+      <div class="body-s muted mt-2">Резервная копия содержит расписание, календарь, аудиотеку (список), пользователей и настройки. Сами аудиофайлы лежат в каталоге данных — копируйте его целиком.</div>
+    </div>
+  </div>
+</div>
+</template>

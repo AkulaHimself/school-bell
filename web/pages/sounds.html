@@ -1,0 +1,184 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Аудиотека</h1>
+    <p class="page-desc">Звуки для звонков и вещания. Сервер сам приводит файлы к формату контроллеров: моно, нужная частота и битрейт.</p>
+  </div>
+  <button class="btn btn-tonal" x-show="canEdit" @click="openUpload(null)"><span class="ico" x-icon="'upload_file'"></span>Загрузить звук</button>
+</div>
+
+<div class="row wrap gap-2 mb-4">
+  <button class="chip" :class="{ selected: filter === 'all' }" @click="filter = 'all'">
+    Все<span class="body-s muted" x-text="count('all')"></span>
+  </button>
+  <template x-for="(title, key) in categories" :key="key">
+    <button class="chip" :class="{ selected: filter === key }" @click="filter = key">
+      <span x-text="title"></span><span class="body-s muted" x-text="count(key)"></span>
+    </button>
+  </template>
+</div>
+
+<div class="sound-grid">
+  <template x-for="sound in filtered" :key="sound.id">
+    <div class="card sound-card">
+      <div class="sound-head">
+        <span class="sound-icon"><span class="ico" x-icon="categoryIcon(sound.category)"></span></span>
+        <div class="grow">
+          <div class="title-s truncate" x-text="sound.title" :title="sound.title"></div>
+          <div class="body-s muted truncate" x-text="categoryTitle(sound.category) + ' · ' + seconds(sound) + ' · ' + sizeText(sound)"></div>
+        </div>
+        <button class="icon-btn" @click="togglePlay(sound)" :title="playing === sound.id ? 'Пауза' : 'Прослушать итоговый фрагмент'">
+          <span class="ico" x-icon="playing === sound.id ? 'pause' : 'play_arrow'"></span>
+        </button>
+      </div>
+
+      <div class="row gap-1 wrap">
+        <span class="chip sm static" x-show="sound.is_system"><span class="ico xs" x-icon="'check_circle'"></span>встроенный</span>
+        <span class="chip sm static" x-show="sound.cacheable"><span class="ico xs" x-icon="'storage'"></span>попадёт в кэш корпусов</span>
+        <span class="chip sm static warn-text" x-show="!sound.cacheable" title="События с этим звуком звенят встроенным звонком">
+          <span class="ico xs" x-icon="'problem'"></span>больше лимита кэша — на корпуса не копируется
+        </span>
+      </div>
+      <div class="body-s muted" x-text="fragmentText(sound)"></div>
+
+      <div>
+        <div class="label-s muted mb-1">Кэш на корпусах</div>
+        <div class="cache-list">
+          <template x-for="name in sound.cache.cached_on" :key="'y' + name">
+            <span class="pill pill-ok"><span class="ico" x-icon="'check'"></span><span x-text="name"></span></span>
+          </template>
+          <template x-for="name in sound.cache.missing_on" :key="'n' + name">
+            <span class="pill pill-muted" title="Файла ещё нет во flash — появится после синхронизации"><span class="ico" x-icon="'cloud_sync'"></span><span x-text="name"></span></span>
+          </template>
+          <span class="body-s muted" x-show="!sound.cache.cached_on.length && !sound.cache.missing_on.length">Статус появится, когда корпуса выйдут на связь.</span>
+        </div>
+      </div>
+
+      <div class="row justify-between gap-1 mt-auto">
+        <span class="body-s muted" x-text="sound.created_by ? 'Добавил: ' + sound.created_by : ''"></span>
+        <div class="row gap-0" style="gap: 0;" x-show="canEdit">
+          <button class="btn btn-text btn-sm" @click="openTrim(sound)"><span class="ico" x-icon="'content_cut'"></span>Обрезать</button>
+          <button class="icon-btn sm danger" @click="remove(sound)" title="Удалить"><span class="ico" x-icon="'delete'"></span></button>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+
+<div class="empty" x-show="!filtered.length" x-cloak>
+  <span class="ico" x-icon="'library_music'"></span>
+  <div class="title-s" x-text="list.length ? 'В этой категории пока пусто' : 'В аудиотеке пока нет звуков'"></div>
+  <div class="body-s" x-show="canEdit">Загрузите MP3 или WAV — остальное сервер сделает сам.</div>
+</div>
+
+<!-- Загрузка -->
+<dialog x-ref="uploadDialog" @close="uploading.open = false">
+  <form @submit.prevent="sendUpload()">
+    <div class="dlg-head">
+      <div class="grow">
+        <h2>Загрузка звука</h2>
+        <div class="body-s muted" x-text="'До ' + maxUploadMb + ' МБ · MP3, WAV, OGG, FLAC, M4A'"></div>
+      </div>
+    </div>
+    <div class="dlg-body col gap-3">
+      <div class="drop-zone" :class="{ over: uploading.over }" role="button" tabindex="0" @click="$refs.fileInput.click()" @keydown.enter="$refs.fileInput.click()"
+           @dragover.prevent="uploading.over = true" @dragleave.prevent="uploading.over = false" @drop.prevent="onDrop($event)">
+        <span class="ico lg" x-icon="'upload_file'"></span>
+        <template x-if="uploading.file">
+          <div>
+            <div class="title-s" x-text="uploading.file.name"></div>
+            <div class="body-s muted" x-text="bytes(uploading.file.size)"></div>
+          </div>
+        </template>
+        <template x-if="!uploading.file">
+          <div class="title-s">Перетащите файл сюда или нажмите, чтобы выбрать</div>
+        </template>
+      </div>
+      <input type="file" x-ref="fileInput" class="hidden" accept="audio/*,.mp3,.wav,.ogg,.oga,.flac,.m4a,.aac,.opus" @change="onPick($event)">
+      <div class="form-grid">
+        <div class="field"><input x-model="uploading.title" placeholder=" "><label>Название</label></div>
+        <div class="field filled">
+          <select x-model="uploading.category">
+            <template x-for="(title, key) in categories" :key="key"><option :value="key" x-text="title"></option></template>
+          </select>
+          <label>Категория</label>
+        </div>
+      </div>
+      <div class="banner err" x-show="uploading.error" x-cloak style="margin: 0;" x-text="uploading.error"></div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-text" @click="uploading.open = false" :disabled="uploading.busy">Отмена</button>
+      <button type="submit" class="btn" :disabled="uploading.busy">
+        <span class="spinner" x-show="uploading.busy" style="width: 16px; height: 16px; border-width: 2px;"></span>
+        <span class="ico" x-icon="'upload_file'" x-show="!uploading.busy"></span>Загрузить
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Обрезка и свойства -->
+<dialog x-ref="trimDialog" class="wide" @close="trim.open = false">
+  <div class="dlg-head">
+    <div class="grow">
+      <h2>Фрагмент и свойства</h2>
+      <div class="body-s muted truncate" x-text="trim.sound ? trim.sound.original_filename : ''"></div>
+    </div>
+    <button class="icon-btn" @click="trim.open = false" title="Закрыть"><span class="ico" x-icon="'close'"></span></button>
+  </div>
+  <div class="dlg-body col gap-3">
+    <div class="form-grid">
+      <div class="field"><input x-model="trim.title" placeholder=" "><label>Название</label></div>
+      <div class="field filled">
+        <select x-model="trim.category">
+          <template x-for="(title, key) in categories" :key="key"><option :value="key" x-text="title"></option></template>
+        </select>
+        <label>Категория</label>
+      </div>
+    </div>
+
+    <div>
+      <div class="row justify-between items-center mb-1">
+        <span class="label-m muted">Выделите фрагмент на дорожке — тяните за маркеры или рисуйте новый</span>
+        <div class="row gap-1">
+          <button class="icon-btn sm" @click="zoom(0.5)" title="Приблизить"><span class="ico" x-icon="'zoom_in'"></span></button>
+          <button class="icon-btn sm" @click="zoom(2)" title="Отдалить"><span class="ico" x-icon="'zoom_out'"></span></button>
+        </div>
+      </div>
+      <div class="wave" x-ref="wave" @pointerdown="waveDown($event)" @pointermove="waveMove($event)" @pointerup="waveUp()" @pointercancel="waveUp()">
+        <canvas x-ref="waveCanvas"></canvas>
+        <div class="sel" :style="'left:' + pct(trim.start) + '%; width:' + (pct(trim.end) - pct(trim.start)) + '%'"></div>
+        <div class="handle" :style="'left:' + pct(trim.start) + '%'" title="Начало фрагмента"></div>
+        <div class="handle" :style="'left:' + pct(trim.end) + '%'" title="Конец фрагмента"></div>
+        <div class="playhead" x-show="previewing" :style="'left:' + pct(playhead) + '%'" x-cloak></div>
+        <div class="spinner" x-show="!trim.ready && !trim.error" style="position: absolute; left: 50%; top: 50%; margin: -11px 0 0 -11px;"></div>
+      </div>
+      <div class="row justify-between body-s muted mt-1">
+        <span class="num" x-text="clock(trim.viewStart)"></span>
+        <span class="num" x-text="clock(trim.viewEnd)"></span>
+      </div>
+    </div>
+
+    <div class="row wrap items-center gap-3">
+      <button class="btn btn-tonal" :disabled="!trim.ready" @click="togglePreview()">
+        <span class="ico" x-icon="previewing ? 'stop' : 'play_arrow'"></span>
+        <span x-text="previewing ? 'Остановить' : 'Прослушать фрагмент'"></span>
+      </button>
+      <div class="field compact" style="width: 136px;">
+        <input type="number" step="0.1" min="0" :value="(trim.start / 1000).toFixed(1)" @change="setStart($event.target.value)"><label>Начало, с</label>
+      </div>
+      <span class="muted">—</span>
+      <div class="field compact" style="width: 136px;">
+        <input type="number" step="0.1" min="0" :value="(trim.end / 1000).toFixed(1)" @change="setEnd($event.target.value)"><label>Конец, с</label>
+      </div>
+      <span class="pill pill-info" x-text="'длительность ' + lengthText() + ' с'"></span>
+    </div>
+    <div class="body-s muted">Сохранение пересоберёт файл; контроллеры получат новый фрагмент при следующей синхронизации.</div>
+    <div class="banner err" x-show="trim.error" x-cloak style="margin: 0;" x-text="trim.error"></div>
+  </div>
+  <div class="dlg-actions">
+    <button class="btn btn-text" @click="trim.open = false" :disabled="trim.busy">Отмена</button>
+    <button class="btn" @click="saveTrim()" :disabled="trim.busy || !trim.ready">
+      <span class="spinner" x-show="trim.busy" style="width: 16px; height: 16px; border-width: 2px;"></span>
+      <span class="ico" x-icon="'save'" x-show="!trim.busy"></span>Сохранить
+    </button>
+  </div>
+</dialog>

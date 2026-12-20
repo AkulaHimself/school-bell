@@ -1,0 +1,34 @@
+[Unit]
+# Панель «Школьный звонок». Устанавливается deploy/install.sh.
+Description=School bell control panel (FastAPI)
+Documentation=file:/opt/school-bell/README.md
+After=network-online.target mosquitto.service
+Wants=network-online.target
+# если брокер на этой же машине — дождаться его (иначе панель переподключится сама)
+After=mosquitto.service
+
+[Service]
+Type=simple
+User=school-bell
+Group=school-bell
+EnvironmentFile=/etc/school-bell/school-bell.env
+WorkingDirectory=/opt/school-bell
+ExecStart=/opt/school-bell/.venv/bin/python -m bell serve
+Restart=always
+RestartSec=5
+
+# панель слушает только 127.0.0.1:8000 — наружу её отдаёт nginx (deploy/nginx.conf)
+# жёсткая остановка нужна: сервер снимает retained-сердцебиение, чтобы контроллеры
+# сразу ушли в автономный режим, а не ждали 30 секунд
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# каталог данных принадлежит службе
+ReadWritePaths=/var/lib/school-bell
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

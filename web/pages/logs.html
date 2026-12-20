@@ -1,0 +1,113 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Журнал событий</h1>
+    <p class="page-desc">Звонки, вещание, связь с корпусами, отчёты контроллеров и входы в систему.</p>
+  </div>
+  <div class="row gap-1 wrap">
+    <button class="btn btn-outlined" @click="exportCsv()"><span class="ico" x-icon="'download'"></span>Экспорт CSV</button>
+    <button class="btn btn-text err-text" x-show="$store.app.can('settings.manage')" @click="clear()"><span class="ico" x-icon="'delete'"></span>Очистить</button>
+  </div>
+</div>
+
+<div class="card tight mb-4">
+  <div class="row wrap items-end gap-3">
+    <div class="field filled compact" style="width: 148px;">
+      <input type="date" x-model="filters.from" @change="apply()"><label>С</label>
+    </div>
+    <div class="field filled compact" style="width: 148px;">
+      <input type="date" x-model="filters.to" @change="apply()"><label>По</label>
+    </div>
+    <div class="field filled compact" style="width: 190px;">
+      <select x-model="filters.category" @change="apply()">
+        <option value="">Все категории</option>
+        <template x-for="(title, code) in facets.categories" :key="code"><option :value="code" x-text="title"></option></template>
+      </select>
+      <label>Категория</label>
+    </div>
+    <div class="field filled compact" style="width: 176px;">
+      <select x-model="filters.level" @change="apply()">
+        <template x-for="level in levels" :key="level[0]"><option :value="level[0]" x-text="level[1]"></option></template>
+      </select>
+      <label>Важность</label>
+    </div>
+    <div class="field filled compact" style="width: 170px;">
+      <select x-model="filters.building_id" @change="apply()">
+        <option value="">Все корпуса</option>
+        <template x-for="building in facets.buildings" :key="building.id"><option :value="String(building.id)" x-text="building.name"></option></template>
+      </select>
+      <label>Корпус</label>
+    </div>
+    <div class="field filled compact" style="width: 190px;">
+      <select x-model="filters.source" @change="apply()">
+        <template x-for="source in sources" :key="source[0]"><option :value="source[0]" x-text="source[1]"></option></template>
+      </select>
+      <label>Источник</label>
+    </div>
+    <div class="field has-leading compact" style="min-width: 180px; max-width: 320px;">
+      <span class="ico leading" x-icon="'search'"></span>
+      <input x-model.debounce.400ms="filters.q" placeholder=" "><label>Поиск по тексту</label>
+    </div>
+    <div class="row gap-2" style="height: 38px;">
+      <button class="btn btn-text btn-sm" x-show="hasFilters" @click="reset()"><span class="ico" x-icon="'close'"></span>Сбросить</button>
+      <label class="switch"><input type="checkbox" x-model="live"><i></i></label>
+      <span class="body-s muted nowrap" title="Новые записи появляются сами">в реальном времени</span>
+    </div>
+  </div>
+</div>
+
+<div class="table-wrap relative">
+  <div class="progress over" x-show="loading" x-cloak></div>
+  <table class="table table-dense">
+    <thead>
+      <tr>
+        <th>Время</th>
+        <th>Важность</th>
+        <th>Категория</th>
+        <th class="md:hidden">Событие</th>
+        <th style="min-width: 260px;">Сообщение</th>
+        <th>Корпус</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="item in items" :key="item.id">
+        <tr @click="expanded = expanded === item.id ? null : item.id" style="cursor: pointer;" title="Нажмите, чтобы увидеть подробности">
+          <td class="num nowrap" x-text="time(item.ts)"></td>
+          <td>
+            <span class="pill" :class="{ info: 'pill-info', warning: 'pill-warn', error: 'pill-err' }[item.level] || 'pill-muted'">
+              <span class="ico" x-icon="levelIcons[item.level] || 'info'"></span>
+              <span x-text="{ info: 'инфо', warning: 'внимание', error: 'ошибка' }[item.level] || item.level"></span>
+            </span>
+          </td>
+          <td class="nowrap" x-text="categoryTitle(item.category)"></td>
+          <td class="md:hidden"><code x-text="item.event"></code></td>
+          <td>
+            <div x-text="item.message"></div>
+            <pre class="mono" x-show="expanded === item.id && item.details" x-cloak
+                 style="white-space: pre-wrap; margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--fg-muted);" x-text="detailsText(item)"></pre>
+          </td>
+          <td class="nowrap" x-text="item.building_name || ''"></td>
+          <td class="right-text nowrap">
+            <span class="pill pill-warn" x-show="item.offline" title="Контроллер работал автономно">автономно</span>
+          </td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+  <div class="empty" x-show="!items.length && !loading" x-cloak>
+    <span class="ico" x-icon="'receipt_long'"></span>
+    <div class="title-s">Записей за этот период нет</div>
+    <div class="body-s" x-show="hasFilters || filters.from || filters.to">Расширьте период или сбросьте фильтры.</div>
+  </div>
+</div>
+
+<div class="row justify-between items-center mt-3 wrap gap-2">
+  <span class="body-s muted" x-text="'Записей: ' + total"></span>
+  <div class="row gap-1">
+    <button class="icon-btn" @click="goPage(page - 1)" :disabled="page <= 1" title="Предыдущая страница"><span class="ico" x-icon="'chevron_left'"></span></button>
+    <template x-for="number in pagesList" :key="number">
+      <button class="icon-btn" :class="{ toggled: number === page }" :disabled="number === '…'" @click="typeof number === 'number' && goPage(number)" x-text="number"></button>
+    </template>
+    <button class="icon-btn" @click="goPage(page + 1)" :disabled="page >= pages" title="Следующая страница"><span class="ico" x-icon="'chevron_right'"></span></button>
+  </div>
+</div>

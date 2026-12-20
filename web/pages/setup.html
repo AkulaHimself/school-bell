@@ -1,0 +1,62 @@
+<div class="auth-wrap">
+  <form class="auth-card" style="width: min(540px, 100%);" @submit.prevent="next()">
+    <div class="auth-logo"><span class="ico" x-icon="'notifications_active'"></span></div>
+    <div class="center-text">
+      <h1 class="headline">Первичная настройка</h1>
+      <div class="body-s muted">Три шага — и панель готова к работе</div>
+    </div>
+
+    <div class="stepper">
+      <div class="step" :class="{ active: step === 1, done: step > 1 }"><span class="n" x-text="step > 1 ? '✓' : '1'"></span><span class="md:hidden">Школа</span></div>
+      <div class="line"></div>
+      <div class="step" :class="{ active: step === 2, done: step > 2 }"><span class="n" x-text="step > 2 ? '✓' : '2'"></span><span class="md:hidden">Администратор</span></div>
+      <div class="line"></div>
+      <div class="step" :class="{ active: step === 3 }"><span class="n">3</span><span class="md:hidden">Корпуса</span></div>
+    </div>
+
+    <template x-if="step === 1">
+      <div class="col gap-3">
+        <div class="field"><input x-model="form.school_name" placeholder=" " required><label>Название школы</label></div>
+        <div class="field">
+          <input x-model="form.timezone" list="setup-tz" placeholder=" ">
+          <datalist id="setup-tz"><template x-for="zone in timezones" :key="zone"><option :value="zone"></option></template></datalist>
+          <label>Часовой пояс</label>
+          <span class="hint">По нему звонит расписание. Например, Europe/Moscow или Asia/Yekaterinburg</span>
+        </div>
+      </div>
+    </template>
+
+    <template x-if="step === 2">
+      <div class="col gap-3">
+        <div class="form-grid">
+          <div class="field"><input x-model="form.username" placeholder=" " autocomplete="off"><label>Логин администратора</label></div>
+          <div class="field"><input x-model="form.full_name" placeholder=" "><label>ФИО (для журнала)</label></div>
+        </div>
+        <div class="field"><input type="password" x-model="form.password" placeholder=" " autocomplete="new-password"><label>Пароль</label></div>
+        <div class="field"><input type="password" x-model="form.again" placeholder=" " autocomplete="new-password"><label>Пароль ещё раз</label></div>
+        <div class="body-s muted" x-text="hint || 'Пароль — не короче 8 символов. Запишите его: восстановление только через командную строку сервера.'"></div>
+      </div>
+    </template>
+
+    <template x-if="step === 3">
+      <div class="col gap-3">
+        <div class="form-grid">
+          <div class="field"><input type="number" min="1" max="50" x-model.number="form.buildings_count" required><label>Сколько корпусов</label></div>
+          <div class="field"><input x-model="form.ip_start" placeholder=" " autocomplete="off"><label>Первый IP-адрес (необязательно)</label></div>
+        </div>
+        <div class="body-s muted">Корпуса будут созданы с идентификаторами k1, k2… и адресами по порядку. Позже их можно добавить, переименовать и настроить в разделе «Корпуса» — число не ограничено.</div>
+      </div>
+    </template>
+
+    <div class="banner err" x-show="error" x-cloak style="margin: 0;" x-text="error"></div>
+
+    <div class="row justify-between">
+      <button type="button" class="btn btn-text" @click="back()" x-show="step > 1" x-cloak><span class="ico" x-icon="'arrow_back'"></span>Назад</button>
+      <span x-show="step === 1"></span>
+      <button type="submit" class="btn btn-lg" :disabled="busy || !stepValid" style="min-width: 170px;">
+        <span class="spinner" x-show="busy" style="width: 20px; height: 20px;"></span>
+        <span x-show="!busy" x-text="step < 3 ? 'Далее' : 'Готово'"></span>
+      </button>
+    </div>
+  </form>
+</div>

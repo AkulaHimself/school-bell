@@ -1,0 +1,405 @@
+<div class="page-head">
+  <div>
+    <h1 class="headline">Дашборд</h1>
+    <p class="page-desc" x-data x-text="$store.app.online ? 'Состояние обновляется автоматически' : 'Соединение с сервером восстановляется…'"></p>
+  </div>
+  <div class="row wrap">
+    <button class="btn btn-lg btn-tonal" x-show="$store.app.can('dashboard.bell')" @click="openBell()">
+      <span class="ico" x-icon="'notifications_active'"></span>Ручной звонок
+    </button>
+    <button class="btn btn-lg" :class="emergency.alarm_active ? 'btn-outlined' : 'btn-danger'" x-show="$store.app.can('dashboard.emergency')" @click="toggleAlarm()">
+      <span class="ico" x-icon="'warning'"></span>
+      <span x-text="emergency.alarm_active ? 'Снять тревогу' : 'Экстренный режим'"></span>
+    </button>
+  </div>
+</div>
+
+<div class="banner banner-emergency" x-show="emergency.alarm_active || emergency.silence_active" x-cloak>
+  <span class="ico" x-icon="emergency.alarm_active ? 'notification_important' : 'notifications_off'"></span>
+  <div class="grow">
+    <div class="title-m" x-text="emergency.alarm_active ? 'Включён режим «Тревога»' : 'Включён режим «Тишина»'"></div>
+    <div class="body-s" x-text="emergency.alarm_active
+      ? 'Во всех корпусах звучит сигнал тревоги'
+      : 'Автоматические звонки отключены' + (emergency.silence_until ? ' до ' + emergency.silence_until.slice(11, 16) : '')"></div>
+  </div>
+  <button class="btn" x-show="$store.app.can('dashboard.emergency')" @click="emergency.alarm_active ? toggleAlarm() : cancelSilence()"
+          x-text="emergency.alarm_active ? 'Снять тревогу' : 'Отключить тишину'">Отключить</button>
+</div>
+
+<div class="banner err" x-show="$store.app.mqtt.error" x-cloak>
+  <span class="ico" x-icon="'cloud_off'"></span>
+  <div class="grow">
+    <div class="title-m">Нет связи с брокером MQTT</div>
+    <div class="body-s">Команды корпусам не доставляются, пока связь не восстановится. Контроллеры в это время звонят автономно по своему расписанию.</div>
+  </div>
+</div>
+
+<div class="banner info" x-show="broadcast.live || broadcast.jingle" x-cloak>
+  <span class="ico" x-icon="'campaign'"></span>
+  <div class="grow">
+    <div class="title-m" x-text="broadcast.live ? 'Идёт живое вещание' : 'В эфире джингл'"></div>
+    <div class="body-s" x-text="(broadcast.live ? (broadcast.live.user || 'Неизвестный') + ' говорит в корпуса: ' : '«' + (broadcast.jingle ? broadcast.jingle.title : '') + '» играёт в корпуса: ')
+      + ((broadcast.live || broadcast.jingle || {}).targets || []).join(', ')"></div>
+  </div>
+</div>
+
+<div class="banner warn" x-show="loadError" x-cloak>
+  <span class="ico" x-icon="'error'"></span>
+  <div class="grow" x-text="loadError + ' Повторная попытка — через несколько секунд.'"></div>
+</div>
+
+<div class="stat-row mb-4">
+  <div class="card stat">
+    <span class="label-m muted">Корпуса в сети</span>
+    <div class="row gap-2"><span class="value num" x-text="buildings.filter(n => n.online).length + ' / ' + buildings.length"></span>
+      <span class="dot" :class="buildings.every(n => n.online) ? 'ok' : 'warn'"></span></div>
+  </div>
+  <div class="card stat">
+    <span class="label-m muted">Звонков сегодня</span>
+    <div class="value num" x-text="today ? today.events_count : '—'"></div>
+    <span class="body-s muted" x-text="today ? today.template_name || 'Без звонков' : ''"></span>
+  </div>
+  <div class="card stat">
+    <span class="label-m muted">Расписание на контроллерах</span>
+    <div class="value num" x-text="data ? 'v' + data.bundle_version : '—'"></div>
+    <span class="body-s" :class="buildings.some(n => n.online && !n.bundle_actual) ? 'warn-text' : 'muted'"
+          x-text="!buildings.length ? 'Корпусов ещё нет' : buildings.some(n => n.online && !n.bundle_actual) ? 'Есть корпуса с устаревшей версией' : (buildings.some(n => n.online) ? 'Все в сети — актуально' : 'Нет корпусов в сети')"></span>
+  </div>
+  <div class="card stat">
+    <span class="label-m muted">Школьное время</span>
+    <div class="value num" x-text="new Date(now).toLocaleTimeString('ru-RU')"></div>
+    <span class="body-s muted" x-text="today ? todayLabel : ''"></span>
+  </div>
+</div>
+
+<div class="dash-grid mb-4">
+  <div class="col">
+    <div class="card next-card">
+      <div class="row justify-between items-start wrap gap-4">
+        <div class="grow" style="min-width: 220px;">
+          <div class="label-m" style="opacity: .8;">Ближайший звонок</div>
+          <template x-if="next">
+            <div>
+              <div class="next-time num" x-text="next.time.slice(0, 5)"></div>
+              <div class="next-label" x-text="next.label"></div>
+              <div class="body-s mt-1" style="opacity: .9;" x-text="next.template + ' · ' + (next.today ? 'сегодня' : (next.day_type === 'holidays' ? 'каникулы ' : next.day_type === 'holiday' ? 'праздничный день ' : '') + new Date(next.at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))"></div>
+            </div>
+          </template>
+          <template x-if="!next && !loading">
+            <div>
+              <div class="next-time num">—</div>
+              <div class="next-label">Звонков впереди нет</div>
+              <div class="body-s mt-1" style="opacity: .9;">Проверьте календарь и шаблоны дней недели</div>
+            </div>
+          </template>
+        </div>
+        <div class="right-text" x-show="next" x-cloak>
+          <div class="label-m" style="opacity: .8;">через</div>
+          <div class="countdown num" x-text="countdown"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span class="ico" x-icon="'history'"></span>
+        <span class="grow title-m">Расписание на сегодня</span>
+        <span class="chip static sm" x-show="today && today.explicit" x-text="today && today.note || 'Особый день'"></span>
+        <a class="btn btn-text btn-sm" href="#/calendar">Календарь<span class="ico right" x-icon="'chevron_right'"></span></a>
+      </div>
+      <template x-if="today && today.events.length">
+        <div class="timeline">
+          <template x-for="event in today.events" :key="event.id">
+            <div class="timeline-row" :class="{ now: isNext(event), past: event.status !== 'pending', skipped: event.status === 'skipped' }">
+              <div class="timeline-time" x-text="event.time.slice(0, 5)"></div>
+              <div class="timeline-kind" :class="{ lesson_start: 'start', lesson_end: 'end', break: 'breakk' }[event.kind] || ''">
+                <span class="ico" x-icon="{ lesson_start: 'notifications_active', lesson_end: 'notifications', break: 'schedule', custom: 'campaign' }[event.kind] || 'campaign'"></span>
+              </div>
+              <div class="grow">
+                <div class="timeline-label" x-text="event.label || (data ? data.sound_kinds[event.kind] : event.kind)"></div>
+                <div class="body-s muted" x-text="(event.building_ids.length && data && data.nodes.length && event.building_ids.length < buildings.length
+                  ? 'Корпуса: ' + event.building_ids.map(id => ($store.app.buildings.find(b => b.id === id) || {}).name || ('#' + id)).join(', ')
+                  : 'Все корпуса') + (event.result && event.result.late_ms > 50 ? ' · опоздание ' + event.result.late_ms + ' мс' : '')"></div>
+              </div>
+              <span class="pill" :class="{ pending: 'pill-muted', fired: 'pill-ok', missed: 'pill-err', skipped: 'pill-warn' }[event.status] || 'pill-muted'"
+                    x-text="statusLabel(event)"></span>
+            </div>
+          </template>
+        </div>
+      </template>
+      <div class="empty" x-show="today && !today.events.length">
+        <span class="ico" x-icon="'event_busy'"></span>
+        <div class="title-s" x-text="today && today.day_type === 'holidays' ? 'Каникулы — звонков нет' : today && today.day_type === 'holiday' ? 'Праздничный день — звонков нет' : 'На этот день не назначен шаблон'"></div>
+        <div class="body-s">Назначьте шаблон в календаре или в днях недели по умолчанию.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card" x-show="$store.app.can('dashboard.emergency') || $store.app.can('dashboard.bell')">
+      <div class="card-title">
+        <span class="ico" x-icon="'warning'"></span>
+        <span class="grow title-m">Быстрые действия</span>
+      </div>
+      <div class="col gap-2">
+        <div class="row" x-show="$store.app.can('dashboard.bell')">
+          <span class="sound-icon"><span class="ico" x-icon="'notifications_active'"></span></span>
+          <div class="grow">
+            <div class="title-s">Ручной звонок</div>
+            <div class="body-s muted">Во все корпуса или в выбранные</div>
+          </div>
+          <button class="btn btn-tonal btn-sm" @click="openBell()">Позвонить</button>
+        </div>
+        <hr class="divider" style="margin: 8px 0;">
+        <div class="row" x-show="$store.app.can('dashboard.emergency')">
+          <span class="sound-icon" :style="emergency.silence_active ? 'background: var(--warn-bg); color: var(--warn)' : ''"><span class="ico" x-icon="'notifications_off'"></span></span>
+          <div class="grow">
+            <div class="title-s">Тишина</div>
+            <div class="body-s muted" x-text="emergency.silence_active ? 'Включена' + (emergency.silence_until ? ' до ' + emergency.silence_until.slice(11, 16) : '') : 'Отключить все звонки до времени'"></div>
+          </div>
+          <button class="btn btn-sm" :class="emergency.silence_active ? 'btn-outlined' : 'btn-warn'" @click="emergency.silence_active ? cancelSilence() : openSilence()"
+                  x-text="emergency.silence_active ? 'Отключить' : 'Включить'">Включить</button>
+        </div>
+        <div class="row" x-show="$store.app.can('dashboard.emergency')">
+          <span class="sound-icon" :style="emergency.alarm_active ? 'background: var(--err-bg); color: var(--err)' : ''"><span class="ico" x-icon="'notification_important'"></span></span>
+          <div class="grow">
+            <div class="title-s">Тревога</div>
+            <div class="body-s muted" x-text="emergency.alarm_active ? 'Звучит во всех корпусах' : 'Сигнал тревоги во все корпуса'"></div>
+          </div>
+          <button class="btn btn-sm" :class="emergency.alarm_active ? 'btn-outlined' : 'btn-danger'" @click="toggleAlarm()"
+                  x-text="emergency.alarm_active ? 'Снять' : 'Включить'">Включить</button>
+        </div>
+      </div>
+    </div>
+    <div class="card tight">
+      <div class="col gap-1">
+        <div class="row justify-between">
+          <span class="body-s muted">Кто менял режимы</span>
+          <span class="body-s" x-text="emergency.updated_by ? emergency.updated_by + ' · ' + (emergency.updated_at || '').replace('T', ' ').slice(0, 16) : '—'"></span>
+        </div>
+        <div class="row justify-between">
+          <span class="body-s muted">Брокер MQTT</span>
+          <span class="row gap-1 body-s"><span class="dot" :class="$store.app.mqtt.connected ? 'ok' : 'err'"></span>
+            <span x-text="$store.app.mqtt.connected ? 'подключён' : 'нет связи'"></span></span>
+        </div>
+        <div class="row justify-between">
+          <span class="body-s muted">Последняя синхронизация</span>
+          <span class="body-s" x-text="data && data.last_sync ? (data.last_sync.ts || '').replace('T', ' ').slice(0, 16) : 'ещё не было'"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row justify-between items-center mb-3">
+  <h2 class="title-l">Состояние корпусов</h2>
+  <div class="row gap-2">
+    <button class="btn btn-outlined btn-sm" x-show="$store.app.can('nodes.manage')" @click="addBuilding()">
+      <span class="ico" x-icon="'add'"></span>Добавить корпус
+    </button>
+    <button class="icon-btn" title="Обновить" @click="load()"><span class="ico" x-icon="'refresh'"></span></button>
+  </div>
+</div>
+
+<div class="grid-cards">
+  <template x-for="node in buildings" :key="node.node_id">
+    <div class="card building-card hoverable" @click="openDetails(node)" role="button" tabindex="0" @keydown.enter="openDetails(node)">
+      <div class="building-head">
+        <span class="dot" :class="node.online ? 'ok pulse' : 'err'"></span>
+        <div class="grow truncate building-name" x-text="node.name"></div>
+        <span class="pill" :class="node.online ? 'pill-ok' : 'pill-err'"
+              x-text="node.online ? 'в сети' : (node.never_seen ? 'нет связи' : 'офлайн')"></span>
+      </div>
+      <div class="building-meta">
+        <span class="mono row gap-1"><span class="ico" x-icon="'dns'"></span><span x-text="node.ip || 'адрес не задан'"></span></span>
+        <span x-show="node.enabled === false" class="warn-text">отключён</span>
+      </div>
+      <div class="building-meta">
+        <span x-text="node.online ? agoText(ago(node)) : (node.last_seen ? 'был в сети ' + agoText(ago(node)) : '')"></span>
+      </div>
+      <div class="building-stats">
+        <span class="chip static sm" x-show="node.temp != null"><span class="ico" x-icon="'thermostat'"></span><span x-text="Math.round(node.temp) + ' °C'"></span></span>
+        <span class="chip static sm"><span class="ico" x-icon="node.relay ? 'toggle_on' : 'toggle_off'"></span>реле <span x-text="node.relay ? 'вкл' : 'выкл'"></span></span>
+        <span class="chip static sm" x-show="node.audio_enabled !== false"><span class="ico" x-icon="node.playing === 'idle' ? 'volume_off' : 'volume_up'"></span><span x-text="playing(node)"></span></span>
+        <span class="chip static sm" :class="node.online && !node.bundle_actual ? 'warn-text' : 'muted'" x-show="node.online">
+          <span class="ico" x-icon="node.bundle_actual ? 'cloud_done' : 'cloud_sync'"></span>
+          <span x-text="'расписание v' + (node.bundle || '—') + (node.bundle_actual ? '' : ' · устарело')"></span>
+        </span>
+        <span class="chip static sm warn-text" x-show="node.offline_mode"><span class="ico" x-icon="'timelapse'"></span>автономно</span>
+      </div>
+    </div>
+  </template>
+  <button class="dash-card" x-show="$store.app.can('nodes.manage')" @click="addBuilding()">
+    <span class="ico xl" x-icon="'add_circle'"></span>
+    <span>Добавить корпус</span>
+    <span class="body-s">число корпусов не ограничено</span>
+  </button>
+</div>
+
+<div class="empty" x-show="!buildings.length && !loading" x-cloak>
+  <span class="ico" x-icon="'domain'"></span>
+  <div class="title-s">Корпуса ещё не добавлены</div>
+  <div class="body-s">Добавьте первый корпус — контроллер получит настройки через MQTT.</div>
+</div>
+
+<div class="card mt-4" x-show="unknown.length" x-cloak>
+  <div class="card-title">
+    <span class="ico warn-text" x-icon="'problem'"></span>
+    <span class="grow title-m">Незарегистрированные контроллеры</span>
+  </div>
+  <div class="body-s muted mb-2">Они выходят на связь, но их нет в справочнике корпусов. Команды им не отправляются.</div>
+  <div class="list">
+    <template x-for="node in unknown" :key="node.node_id">
+      <div class="list-item">
+        <span class="dot ok"></span>
+        <div class="grow">
+          <div class="item-title mono" x-text="node.node_id"></div>
+          <div class="item-sub" x-text="(node.ip || 'без адреса') + ' · ' + (node.fw || 'неизвестная прошивка')"></div>
+        </div>
+        <button class="btn btn-text btn-sm" x-show="$store.app.can('nodes.manage')" @click="addBuilding()">
+          <span class="ico" x-icon="'add'"></span>Зарегистрировать
+        </button>
+      </div>
+    </template>
+  </div>
+</div>
+
+<!-- Ручной звонок -->
+<dialog x-ref="bellDialog" @close="bell.open = false" @cancel.prevent="!bell.busy && closeDialog($refs.bellDialog)">
+  <form @submit.prevent="ringBell(false)">
+    <div class="dlg-head">
+      <div class="grow">
+        <h2>Ручной звонок</h2>
+        <div class="body-s muted">Звонок прозвучит сразу в выбранных корпусах</div>
+      </div>
+    </div>
+    <div class="dlg-body col gap-3">
+      <div>
+        <div class="row justify-between mb-1">
+          <span class="label-m muted">Корпуса</span>
+          <button type="button" class="btn btn-text btn-sm" @click="setBellAll(!bell.all)" x-text="bell.all ? 'Снять все' : 'Выбрать все'"></button>
+        </div>
+        <div class="row wrap gap-1">
+          <template x-for="building in $store.app.buildings" :key="building.id">
+            <button type="button" class="chip" :class="{ selected: bell.ids.includes(building.id) }" :disabled="!building.enabled" @click="toggleBellBuilding(building.id)">
+              <span class="dot" :class="$store.app.isOnline(building.id) ? 'ok' : ''" x-show="$store.app.isOnline(building.id)"></span>
+              <span x-text="building.name"></span>
+              <span class="ico check" x-icon="'check'"></span>
+            </button>
+          </template>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field filled">
+          <select x-model="bell.sound_id">
+            <template x-for="group in ['bell', 'jingle', 'music']" :key="group">
+              <optgroup :label="({ bell: 'Звонки', jingle: 'Джинглы', music: 'Музыка' })[group]">
+                <template x-for="sound in $store.app.sounds.filter(s => s.category === group)" :key="sound.id">
+                  <option :value="sound.id" x-text="soundOption(sound)"></option>
+                </template>
+              </optgroup>
+            </template>
+          </select>
+          <label>Звук</label>
+        </div>
+        <div class="row items-center gap-3" style="height: var(--field-h); padding-left: 6px;">
+          <label class="switch"><input type="checkbox" x-model="bell.relay"><i></i></label>
+          <div>
+            <div class="title-s">Реле</div>
+            <div class="body-s muted">коротко замкнуть в корпусах с реле</div>
+          </div>
+        </div>
+      </div>
+      <div class="body-s muted" x-text="'Будет отправлено: ' + (bellTargets.map(b => b.name).join(', ') || 'ни один корпус не выбран')"></div>
+      <div class="banner warn" x-show="emergency.silence_active" x-cloak style="margin: 0;">
+        <span class="ico" x-icon="'notifications_off'"></span>
+        <div class="grow body-s">Включён режим «Тишина» — потребуется подтвердить принудительную подачу звонка.</div>
+      </div>
+      <div class="banner err" x-show="bell.error" x-cloak style="margin: 0;" x-text="bell.error"></div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-text" @click="bell.open = false" :disabled="bell.busy">Отмена</button>
+      <button type="submit" class="btn" :disabled="bell.busy">
+        <span class="ico" x-icon="'notifications_active'" x-show="!bell.busy"></span>
+        <span class="spinner" x-show="bell.busy" style="width: 16px; height: 16px; border-width: 2px;"></span>
+        Позвонить
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Режим «Тишина» -->
+<dialog x-ref="silenceDialog" class="narrow" @close="silence.open = false">
+  <form @submit.prevent="applySilence()">
+    <div class="dlg-head">
+      <div class="grow">
+        <h2>Режим «Тишина»</h2>
+        <div class="body-s muted">Автоматические звонки не прозвучат до выбранного времени</div>
+      </div>
+    </div>
+    <div class="dlg-body col gap-2">
+      <template x-for="option in [{ m: 15, t: 'На 15 минут' }, { m: 30, t: 'На 30 минут' }, { m: 60, t: 'На 1 час' }, { m: 120, t: 'На 2 часа' }, { m: 240, t: 'На 4 часа' }, { m: 0, t: 'До конца дня' }]" :key="option.m">
+        <button type="button" class="chip static" style="height: 44px; justify-content: flex-start; padding: 0 18px; border-radius: 12px;"
+                :class="{ selected: Number(silence.minutes) === option.m }" @click="silence.minutes = option.m" x-text="option.t"></button>
+      </template>
+      <div class="body-s muted">Контроллеры узнают о режиме при следующем сеансе связи; ручной звонок при «Тишине» требует подтверждения.</div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-text" @click="silence.open = false">Отмена</button>
+      <button type="submit" class="btn btn-warn" :disabled="silence.busy"><span class="ico" x-icon="'notifications_off'"></span>Включить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Карточка корпуса: подробности -->
+<dialog x-ref="detailsDialog" @close="details = null">
+  <template x-if="details">
+    <div>
+      <div class="dlg-head">
+        <div class="grow">
+          <h2 x-text="details.name"></h2>
+          <div class="row gap-2 mt-1">
+            <span class="dot" :class="details.online ? 'ok' : 'err'"></span>
+            <span class="body-s" x-text="details.online ? 'в сети' : (details.never_seen ? 'нет связи' : 'офлайн')"></span>
+            <span class="body-s muted" x-text="'идентификатор ' + details.node_id"></span>
+          </div>
+        </div>
+        <button class="icon-btn" @click="closeDetails()" title="Закрыть"><span class="ico" x-icon="'close'"></span></button>
+      </div>
+      <div class="dlg-body col gap-3">
+        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
+          <div class="stat"><span class="label-m muted">IP-адрес</span><span class="mono" x-text="details.ip || '—'"></span></div>
+          <div class="stat"><span class="label-m muted">Последний отклик</span><span x-text="details.online ? agoText(ago(details)) : (details.last_seen ? agoText(ago(details)) : 'ни разу')"></span></div>
+          <div class="stat"><span class="label-m muted">Прошивка</span><span x-text="details.fw || '—'"></span></div>
+          <div class="stat"><span class="label-m muted">Работает</span><span x-text="uptime(details)"></span></div>
+          <div class="stat"><span class="label-m muted">Температура</span><span x-text="details.temp != null ? Math.round(details.temp) + ' °C' : '—'"></span></div>
+          <div class="stat"><span class="label-m muted">Свободная память</span><span x-text="details.heap ? Math.round(details.heap / 1024) + ' КБ' : '—'"></span></div>
+          <div class="stat"><span class="label-m muted">Часы RTC</span><span x-text="details.rtc ? ('есть, сдвиг ' + (details.rtc_offset_ms ?? 0) + ' мс') : 'нет'"></span></div>
+          <div class="stat"><span class="label-m muted">Время синхронизировано</span><span x-text="details.time_synced ? 'да' : 'нет'"></span></div>
+          <div class="stat"><span class="label-m muted">Расписание</span><span x-text="details.online ? 'v' + (details.bundle || '—') + (details.bundle_actual ? ' · актуально' : ' · устарело') : '—'"></span></div>
+          <div class="stat"><span class="label-m muted">Звуки в кэше</span><span x-text="(details.cache_ids || []).length + ' шт. · свободно ' + cacheFree(details)"></span></div>
+          <div class="stat"><span class="label-m muted">Реле</span><span x-text="(details.relay_enabled ? (details.relay ? 'включено' : 'выключено') : 'не используется')"></span></div>
+          <div class="stat"><span class="label-m muted">Сейчас играет</span><span x-text="playing(details)"></span></div>
+          <div class="stat"><span class="label-m muted">Последнее подтверждение</span><span class="mono" x-text="lastAck(details)"></span></div>
+          <div class="stat"><span class="label-m muted">Запусков</span><span x-text="details.boot ?? '—'"></span></div>
+        </div>
+        <div class="banner warn" x-show="details.offline_mode" x-cloak style="margin: 0;">
+          <span class="ico" x-icon="'timelapse'"></span>
+          <div class="grow body-s">Контроллер не видит сервера и звонит автономно по расписанию из своей памяти.</div>
+        </div>
+        <div class="body-s muted" x-show="!details.online" x-cloak>Проверьте питание, кабель сети и настройки MQTT на контроллере. Адрес сервера и брокера контроллер получает по DHCP и из прошивки.</div>
+      </div>
+      <div class="dlg-actions">
+        <div class="left row gap-1" x-show="$store.app.can('nodes.manage')">
+          <button class="btn btn-text btn-sm" @click="editBuilding(details)"><span class="ico" x-icon="'edit'"></span>Изменить</button>
+        </div>
+        <div class="row gap-1" x-show="$store.app.can('nodes.manage')">
+          <button class="btn btn-outlined btn-sm" :disabled="!details.online || detailsBusy" @click="nodeAction('test')"><span class="ico" x-icon="'notifications_active'"></span>Пробный звонок</button>
+          <button class="btn btn-outlined btn-sm" x-show="details.relay_enabled" :disabled="!details.online || detailsBusy" @click="nodeAction('relay', { state: 'pulse', ms: 1000 })"><span class="ico" x-icon="'toggle_on'"></span>Тест реле</button>
+          <button class="btn btn-outlined btn-sm" :disabled="!details.online || detailsBusy" @click="nodeAction('sync')"><span class="ico" x-icon="'cloud_sync'"></span>Синхронизировать</button>
+          <button class="btn btn-text btn-sm err-text" :disabled="!details.online || detailsBusy" @click="nodeAction('restart')"><span class="ico" x-icon="'restart_alt'"></span>Перезагрузить</button>
+        </div>
+      </div>
+    </div>
+  </template>
+</dialog>

@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# данные сервера: база, загруженные/перекодированные звуки — не для git
+data/
+*.db
+
+# окружение с паролями (образец — .env.example)
+.env
+
+# PlatformIO: артефакты сборки прошивки
+firmware/.pio/
+
+# редакторы и ОС
+.idea/
+.DS_Store
