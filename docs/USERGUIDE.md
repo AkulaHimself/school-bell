@@ -148,8 +148,17 @@
 
 ## Совместимость
 
-Серверу нужен Python 3.11+ (Debian 12 — свежий пакет из bookworm-backports или uv).
+Серверу нужен Python 3.11+ (Debian 12 — bookworm-backports; РЕД ОС 8 — `dnf install python3.11`;
+в EL8 вызывайте интерпретатор явно: `python3.11`).
 Панель работает в актуальных Chrome, Edge, Firefox и Safari; для микрофона нужен HTTPS.
+
+**Если что-то не заводится на РЕД ОС 8** (там включён SELinux и firewalld):
+- панель не отвечает: `journalctl -u school-bell -n 30`; при `Permission denied` —
+  `ausearch -m avc -ts recent` и проверьте, что служба запущена от пользователя school-bell;
+- браузер не открывает панель: `firewall-cmd --list-all` — должны быть http, https;
+- контроллеры не подключаются: нужны порты 1883/tcp (MQTT) и UDP 5004 (RTP):
+  `firewall-cmd --permanent --add-port=1883/tcp --add-port=5004/udp && firewall-cmd --reload`;
+- nginx ругается на прокси: `setsebool -P httpd_can_network_connect 1` (делает install-redos.sh).
 
 ## Служебные команды (на сервере, через sudo)
 

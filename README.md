@@ -36,6 +36,12 @@ Debian 12 / Ubuntu 22.04+ / Raspberry Pi OS:
 sudo bash deploy/install.sh          # панель + Mosquitto + nginx (HTTPS)
 ```
 
+РЕД ОС 8 (8.0/8.0.2 и другие RHEL8-дистрибутивы):
+
+```bash
+sudo bash deploy/install-redos.sh    # то же, но через dnf; учитывает SELinux и firewalld
+```
+
 Откройте `https://адрес-сервера/` — мастер настройки создаст администратора и корпуса.
 Подробности: `docs/USERGUIDE.md`.
 
