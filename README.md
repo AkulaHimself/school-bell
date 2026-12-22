@@ -39,8 +39,12 @@ sudo bash deploy/install.sh          # панель + Mosquitto + nginx (HTTPS)
 РЕД ОС 8 (8.0/8.0.2 и другие RHEL8-дистрибутивы):
 
 ```bash
-sudo bash deploy/install-redos.sh    # то же, но через dnf; учитывает SELinux и firewalld
+sudo bash deploy/install-redos.sh    # то же через dnf; SELinux и firewalld настраиваются сам
 ```
+
+В РЕД ОС 8 серверу нужен Python 3.11 — в её репозиториях это обычный пакет `python3`
+(проверено по официальному репозиторию `repo.red-soft.ru/redos/8.0`: `python3-3.11.x`,
+`python3-pip`, `mosquitto` 2.0.x с утилитами `mosquitto_pub/sub/passwd` в основном пакете).
 
 Откройте `https://адрес-сервера/` — мастер настройки создаст администратора и корпуса.
 Подробности: `docs/USERGUIDE.md`.

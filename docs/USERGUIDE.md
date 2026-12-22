@@ -148,8 +148,8 @@
 
 ## Совместимость
 
-Серверу нужен Python 3.11+ (Debian 12 — bookworm-backports; РЕД ОС 8 — `dnf install python3.11`;
-в EL8 вызывайте интерпретатор явно: `python3.11`).
+Серверу нужен Python 3.11+ (Debian 12 — bookworm-backports; в РЕД ОС 8 это обычный пакет
+`python3` — там уже версия 3.11, отдельный `python3.11` ставить не нужно).
 Панель работает в актуальных Chrome, Edge, Firefox и Safari; для микрофона нужен HTTPS.
 
 **Если что-то не заводится на РЕД ОС 8** (там включён SELinux и firewalld):
